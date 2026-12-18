@@ -65,16 +65,26 @@ You need Node 18+ (`brew install node`), a free Cloudflare account, and a free
 
 ### 1. Deploy the Worker
 
+Run these one at a time from the repo root:
+
 ```bash
 cd worker
 npm install
 npx wrangler login
-npm run db:create            # copy the printed database_id into wrangler.toml
+npm run db:create
+```
+
+`db:create` prints a `database_id`. Paste it into `worker/wrangler.toml` in place of
+`REPLACE_WITH_DATABASE_ID`, then:
+
+```bash
 npm run db:init
 npx wrangler secret put LASTFM_API_KEY
-npm run deploy               # prints https://spotifind-api.<you>.workers.dev
-curl https://spotifind-api.semajjohnson.workers.dev/health   # {"ok":true,"app":"spotifind"}
+npm run deploy
+curl https://spotifind-api.semajjohnson.workers.dev/health
 ```
+
+The last command should print `{"ok":true,"app":"spotifind"}`.
 
 If the Worker URL differs, update `PROD_API` in `js/api.js`.
 
@@ -93,12 +103,20 @@ site files (`index.html`, `styles.css`, `favicon.svg`, `js/`).
 
 ### Local development
 
+In `worker/`, create a file named `.dev.vars` containing `LASTFM_API_KEY=your_key` (it's gitignored), then:
+
 ```bash
-cd worker && echo "LASTFM_API_KEY=your_key" > .dev.vars && npm run db:init:local && npm run dev
-# in another terminal, from the repo root:
-python3 -m http.server 5500 --bind 127.0.0.1
-# open http://127.0.0.1:5500/?user=<lastfm-username>
+npm run db:init:local
+npm run dev
 ```
+
+In a second terminal, from the repo root:
+
+```bash
+python3 -m http.server 5500 --bind 127.0.0.1
+```
+
+Then open `http://127.0.0.1:5500/?user=YOUR_LASTFM_NAME`.
 
 Links like `?user=name&period=1month&tier=rising&len=20` or `?artists=SZA,Steve%20Lacy` run automatically.
 
