@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>SpotiFind: your top artists, plus up-and-coming ones you'll like</title>
+    <meta name="description" content="See your top artists, albums and genres, make a collage, and get a playlist of up-and-coming artists picked from your taste." />
+    <meta name="theme-color" content="#0f0d14" />
+    <meta property="og:title" content="SpotiFind" />
+    <meta property="og:description" content="Your top artists, albums and genres, plus a playlist of up-and-coming artists picked from your taste." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Ultra&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#start">Skip to the form</a>
+
+    <header class="hero">
+      <p class="brand">SpotiFind</p>
+      <h1>Find your next favorite artist before everyone else does.</h1>
+      <p class="lede">See your top artists, albums and genres. Then get a playlist of small, rising artists picked from your taste.</p>
+    </header>
+
+    <main>
+      <section class="card" id="start" aria-labelledby="start-title">
+        <h2 id="start-title" class="visually-hidden">Start</h2>
+
+        <div class="tabs" role="tablist" aria-label="How should SpotiFind read your taste?">
+          <button role="tab" id="tab-lastfm" aria-controls="panel-lastfm" aria-selected="true" data-source="lastfm">Last.fm</button>
+          <button role="tab" id="tab-artists" aria-controls="panel-artists" aria-selected="false" tabindex="-1" data-source="artists">Type artists</button>
+          <button role="tab" id="tab-spotify" aria-controls="panel-spotify" aria-selected="false" tabindex="-1" data-source="spotify" hidden>Spotify <span class="tag">invite only</span></button>
+        </div>
+
+        <form id="form" novalidate>
+          <div role="tabpanel" id="panel-lastfm" aria-labelledby="tab-lastfm">
+            <div class="row">
+              <div class="field grow">
+                <label for="user">Last.fm username</label>
+                <input id="user" name="user" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="15" placeholder="e.g. semaj" />
+              </div>
+              <div class="field">
+                <label for="period">Time range</label>
+                <select id="period" name="period"></select>
+              </div>
+            </div>
+            <details class="help">
+              <summary>No Last.fm yet? It takes two minutes</summary>
+              <ol>
+                <li>Make a free account at <a href="https://www.last.fm/join" target="_blank" rel="noopener">last.fm/join</a>.</li>
+                <li>Open <a href="https://www.last.fm/settings/applications" target="_blank" rel="noopener">Settings → Applications</a> and connect Spotify.</li>
+                <li>Last.fm starts recording what you play from then on. Until it has some history, use <b>Type artists</b> instead.</li>
+              </ol>
+              <p class="muted">Why not just log in with Spotify? Spotify now limits apps like this one to 5 approved accounts. Last.fm has no such cap.</p>
+            </details>
+          </div>
+
+          <div role="tabpanel" id="panel-artists" aria-labelledby="tab-artists" hidden>
+            <div class="field">
+              <label for="artists">Artists you love <span class="muted">(3 to 10, one per line or comma-separated)</span></label>
+              <textarea id="artists" name="artists" rows="4" placeholder="Frank Ocean&#10;Steve Lacy&#10;SZA"></textarea>
+            </div>
+          </div>
+
+          <div role="tabpanel" id="panel-spotify" aria-labelledby="tab-spotify" hidden>
+            <p class="muted">Spotify only lets this app connect accounts the owner has approved (5 max). If you're not on the list, use Last.fm.</p>
+            <div class="row">
+              <div class="field grow" id="spotify-account">
+                <button type="button" class="btn btn-spotify" id="spotify-connect">Connect Spotify</button>
+              </div>
+              <div class="field">
+                <label for="range">Time range</label>
+                <select id="range" name="range"></select>
+              </div>
+            </div>
+          </div>
+
+          <fieldset class="tiers">
+            <legend>How underground?</legend>
+            <div class="seg">
+              <input type="radio" name="tier" id="tier-underground" value="underground" checked />
+              <label for="tier-underground"><b>Underground</b><span>under 25K</span></label>
+              <input type="radio" name="tier" id="tier-rising" value="rising" />
+              <label for="tier-rising"><b>Rising</b><span>under 100K</span></label>
+              <input type="radio" name="tier" id="tier-emerging" value="emerging" />
+              <label for="tier-emerging"><b>Emerging</b><span>under 300K</span></label>
+            </div>
+          </fieldset>
+
+          <div class="row end">
+            <div class="field">
+              <label for="length">Playlist length</label>
+              <select id="length" name="length">
+                <option value="10">10 songs</option>
+                <option value="20" selected>20 songs</option>
+                <option value="30">30 songs</option>
+              </select>
+            </div>
+            <button class="btn btn-primary grow" id="go" type="submit">Find my artists</button>
+          </div>
+          <p id="form-error" class="error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <div id="results" hidden>
+        <h2 id="results-title" class="results-title" tabindex="-1"></h2>
+
+        <section class="card" id="discover" aria-labelledby="discover-title">
+          <div class="section-head">
+            <div>
+              <h3 id="discover-title">Your up-and-coming playlist</h3>
+              <p class="muted" id="discover-sub"></p>
+            </div>
+            <div class="actions" id="discover-actions" hidden>
+              <button type="button" class="btn" id="copy-list">Copy track list</button>
+              <button type="button" class="btn btn-spotify" id="save-spotify" hidden>Save to Spotify</button>
+            </div>
+          </div>
+          <p class="status" id="discover-status" role="status" aria-live="polite"></p>
+          <ol class="playlist" id="playlist"></ol>
+        </section>
+
+        <section class="card" id="top-artists" aria-labelledby="artists-title">
+          <h3 id="artists-title">Top artists</h3>
+          <ol class="artist-grid" id="artist-grid"></ol>
+        </section>
+
+        <section class="card" id="top-albums" aria-labelledby="albums-title" hidden>
+          <h3 id="albums-title">Top albums</h3>
+          <ol class="album-list" id="album-list"></ol>
+        </section>
+
+        <div class="two-up">
+          <section class="card" id="collage" aria-labelledby="collage-title">
+            <h3 id="collage-title">Collage</h3>
+            <div class="controls">
+              <div class="seg small" role="radiogroup" aria-label="Collage of">
+                <input type="radio" name="cl-src" id="cl-albums" value="albums" checked />
+                <label for="cl-albums">Albums</label>
+                <input type="radio" name="cl-src" id="cl-artists" value="artists" />
+                <label for="cl-artists">Artists</label>
+              </div>
+              <div class="seg small" role="radiogroup" aria-label="Grid size">
+                <input type="radio" name="cl-grid" id="cl-3" value="3" checked />
+                <label for="cl-3">3×3</label>
+                <input type="radio" name="cl-grid" id="cl-4" value="4" />
+                <label for="cl-4">4×4</label>
+                <input type="radio" name="cl-grid" id="cl-5" value="5" />
+                <label for="cl-5">5×5</label>
+              </div>
+              <label class="check"><input type="checkbox" id="cl-labels" checked /> Names</label>
+            </div>
+            <figure class="shot">
+              <img id="collage-img" alt="" hidden />
+              <p class="status" id="collage-status" role="status" aria-live="polite"></p>
+            </figure>
+            <button type="button" class="btn" id="collage-save" disabled>Save image</button>
+            <p class="hint">On your phone you can also press and hold the image to save it.</p>
+          </section>
+
+          <section class="card" id="genres" aria-labelledby="genres-title">
+            <h3 id="genres-title">Top genres</h3>
+            <figure class="shot">
+              <img id="genres-img" alt="" hidden />
+              <p class="status" id="genres-status" role="status" aria-live="polite"></p>
+            </figure>
+            <ul class="genre-list" id="genre-list"></ul>
+            <button type="button" class="btn" id="genres-save" disabled>Save image</button>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <p>
+        Built by <a href="https://github.com/semajjohnson/SpotiFind" target="_blank" rel="noopener">Semaj Johnson</a>.
+        Listening data from <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a>, previews and photos from
+        <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a>. Not affiliated with Spotify.
+      </p>
+      <p class="muted">SpotiFind doesn't store accounts or listening history. Lookups are cached for a few hours to a week to keep it fast.</p>
+    </footer>
+
+    <canvas id="collage-canvas" hidden></canvas>
+    <canvas id="genres-canvas" hidden></canvas>
+    <audio id="player" preload="none"></audio>
+  </body>
+</html>

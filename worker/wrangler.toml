@@ -1,0 +1,43 @@
+name = "spotifind-api"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+[vars]
+# Comma-separated. Local http://127.0.0.1 and http://localhost are always allowed.
+ALLOWED_ORIGINS = "https://semajjohnson.github.io"
+
+# Cache for Last.fm/Deezer answers. Create it with `npm run db:create`,
+# then paste the database_id it prints below.
+[[d1_databases]]
+binding = "DB"
+database_name = "spotifind"
+database_id = "REPLACE_WITH_DATABASE_ID"
+
+# Per-visitor limit on API calls. One full run uses about 15-20 calls.
+[[ratelimits]]
+name = "API_LIMITER"
+namespace_id = "41001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# Per-visitor limit on proxied cover images (a 5x5 collage is 25 images).
+[[ratelimits]]
+name = "IMG_LIMITER"
+namespace_id = "41002"
+  [ratelimits.simple]
+  limit = 150
+  period = 60
+
+# Whole-site ceiling on API calls, counted per Cloudflare location. Protects the
+# Last.fm key if traffic spikes or someone scripts against the API.
+[[ratelimits]]
+name = "GLOBAL_LIMITER"
+namespace_id = "41003"
+  [ratelimits.simple]
+  limit = 1500
+  period = 60
+
+# Daily cache cleanup.
+[triggers]
+crons = ["17 4 * * *"]

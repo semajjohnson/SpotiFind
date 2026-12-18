@@ -1,2 +1,18 @@
-cache.txt
+# Secrets and tokens: never commit
 .env
+.env.*
+.dev.vars
+.cache
+cache.txt
+
+# Python (legacy/)
+venv/
+__pycache__/
+*.pyc
+
+# Node / Cloudflare
+node_modules/
+.wrangler/
+
+# OS
+.DS_Store
