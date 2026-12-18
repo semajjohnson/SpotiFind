@@ -1,0 +1,185 @@
+import { test, assert } from './harness.mjs';
+import {
+  normName,
+  isValidLastfmUser,
+  parseArtistList,
+  fmtCount,
+  scoreCandidates,
+  filterByListeners,
+  pickArtists,
+  buildPlaylist,
+  aggregateGenres,
+  canonicalTag,
+  albumsFromTracks,
+  spotifySearchUrl,
+  trackListText,
+  isPlaceholderImage,
+} from '../js/core.js';
+
+test('normName folds case, accents, "The" and spacing', () => {
+  assert.equal(normName('  The  Strokes '), 'strokes');
+  assert.equal(normName('Beyoncé'), 'beyonce');
+  assert.equal(normName('Rosalía'), normName('ROSALIA'));
+});
+
+test('Last.fm username validation', () => {
+  assert.ok(isValidLastfmUser('semaj'));
+  assert.ok(isValidLastfmUser('a_b-9'));
+  assert.ok(!isValidLastfmUser('9abc'), 'must start with a letter');
+  assert.ok(!isValidLastfmUser('a'), 'too short');
+  assert.ok(!isValidLastfmUser('abcdefghijklmnop'), 'too long');
+  assert.ok(!isValidLastfmUser('bad name'));
+  assert.ok(!isValidLastfmUser('<script>'));
+});
+
+test('parseArtistList splits, trims, dedupes and caps at 10', () => {
+  assert.deepEqual(parseArtistList('Frank Ocean, SZA\n  steve lacy ;sza'), ['Frank Ocean', 'SZA', 'steve lacy']);
+  const many = Array.from({ length: 14 }, (_, i) => `Artist ${i}`).join(',');
+  assert.equal(parseArtistList(many).length, 10);
+  assert.deepEqual(parseArtistList(''), []);
+});
+
+test('fmtCount', () => {
+  assert.equal(fmtCount(999), '999');
+  assert.equal(fmtCount(1000), '1K');
+  assert.equal(fmtCount(12345), '12.3K');
+  assert.equal(fmtCount(250000), '250K');
+  assert.equal(fmtCount(1250000), '1.3M');
+});
+
+test('placeholder images are detected', () => {
+  assert.ok(isPlaceholderImage('https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f.png'));
+  assert.ok(isPlaceholderImage(''));
+  assert.ok(!isPlaceholderImage('https://lastfm.freetls.fastly.net/i/u/300x300/abc.png'));
+});
+
+const seeds = ['Frank Ocean', 'SZA', 'Steve Lacy'];
+const similar = {
+  'Frank Ocean': [
+    { name: 'Small Fry', match: 0.9 },
+    { name: 'SZA', match: 0.8 }, // a seed: excluded
+    { name: 'Daniel Caesar', match: 0.7 }, // already known: excluded
+    { name: 'A feat. B', match: 0.95 }, // collab name: excluded
+    { name: 'Overlap', match: 0.3 },
+  ],
+  SZA: [
+    { name: 'Overlap', match: 0.6 },
+    { name: 'Big Star', match: 0.5 },
+  ],
+  'Steve Lacy': [{ name: 'Tiny', match: 0.4 }],
+};
+
+test('scoreCandidates merges seeds, excludes known/seeds/collabs, ranks by weighted match', () => {
+  const c = scoreCandidates(seeds, similar, ['Daniel Caesar']);
+  assert.deepEqual(
+    c.map((x) => x.name),
+    ['Small Fry', 'Overlap', 'Big Star', 'Tiny']
+  );
+  const overlap = c.find((x) => x.name === 'Overlap');
+  assert.deepEqual(overlap.because, ['SZA', 'Frank Ocean'], 'strongest link first');
+  // Frank Ocean weight 1, SZA weight 1 - 1/6
+  assert.equal(overlap.score, Math.round((0.3 + 0.6 * (1 - 1 / 6)) * 1000) / 1000);
+});
+
+test('scoreCandidates tolerates missing data', () => {
+  assert.deepEqual(scoreCandidates(['X'], {}, []), []);
+  assert.deepEqual(scoreCandidates(['X'], { X: [null, { match: 1 }] }, []), []);
+});
+
+const info = {
+  'Small Fry': { name: 'Small Fry', listeners: 12000, url: 'https://last.fm/a' },
+  Overlap: { name: 'Overlap', listeners: 80000 },
+  'Big Star': { name: 'Big Star', listeners: 5000000 },
+  Tiny: { name: 'Tiny', listeners: 200 },
+};
+
+test('filterByListeners applies the tier ceiling and the noise floor', () => {
+  const c = scoreCandidates(seeds, similar, ['Daniel Caesar']);
+  const { picks, stats } = filterByListeners(c, info, 25000);
+  assert.deepEqual(picks.map((p) => p.name), ['Small Fry']);
+  assert.equal(stats.tooBig, 2);
+  assert.equal(stats.tooSmall, 1);
+  assert.equal(picks[0].listeners, 12000);
+});
+
+test('filterByListeners dedupes autocorrected names', () => {
+  const c = [{ name: 'tyler', because: [] }, { name: 'Tyler', because: [] }];
+  const i = { tyler: { name: 'Tyler', listeners: 5000 }, Tyler: { name: 'Tyler', listeners: 5000 } };
+  assert.equal(filterByListeners(c, i, 25000).picks.length, 1);
+});
+
+test('pickArtists widens the tier when too few artists match', () => {
+  const c = scoreCandidates(seeds, similar, ['Daniel Caesar']);
+  const r = pickArtists(c, info, 'underground', 20);
+  assert.equal(r.tierUsed, 'emerging', 'nothing reaches 8, so it widens to the last tier');
+  assert.ok(r.widened);
+  assert.deepEqual(r.picks.map((p) => p.name), ['Small Fry', 'Overlap']);
+
+  const many = Array.from({ length: 12 }, (_, i) => ({ name: `A${i}`, because: [] }));
+  const manyInfo = Object.fromEntries(many.map((m) => [m.name, { name: m.name, listeners: 3000 }]));
+  const r2 = pickArtists(many, manyInfo, 'underground', 5);
+  assert.equal(r2.tierUsed, 'underground');
+  assert.ok(!r2.widened);
+  assert.equal(r2.picks.length, 5);
+});
+
+test('buildPlaylist: one song per artist, originals before remixes, second round if short', () => {
+  const picks = [
+    { name: 'A', listeners: 1, because: ['X'] },
+    { name: 'B', listeners: 2, because: [] },
+  ];
+  const tracks = {
+    A: [{ name: 'Song (Remix)' }, { name: 'Song' }, { name: 'Other' }],
+    B: [{ name: 'Bee' }],
+  };
+  const p = buildPlaylist(picks, tracks, 3);
+  assert.deepEqual(p.map((x) => `${x.artist}:${x.track}`), ['A:Song', 'B:Bee', 'A:Other']);
+  assert.deepEqual(p[0].because, ['X']);
+  assert.equal(buildPlaylist(picks, tracks, 1).length, 1);
+  assert.deepEqual(buildPlaylist(picks, {}, 5), []);
+});
+
+test('canonicalTag drops junk and merges aliases', () => {
+  assert.equal(canonicalTag('seen live'), null);
+  assert.equal(canonicalTag('00s'), null);
+  assert.equal(canonicalTag('1999'), null);
+  assert.equal(canonicalTag('American'), null);
+  assert.equal(canonicalTag('Hip Hop'), 'hip-hop');
+  assert.equal(canonicalTag('RnB'), 'r&b');
+  assert.equal(canonicalTag('indie'), 'indie');
+});
+
+test('aggregateGenres: top slices + Other, percents sum to 100', () => {
+  const artists = ['A', 'B', 'C', 'D'];
+  const tags = {
+    A: ['rnb', 'soul', 'seen live', 'A'],
+    B: ['R&B', 'hip hop', 'pop'],
+    C: ['indie', 'pop', 'rock'],
+    D: ['jazz', 'soul', 'funk'],
+  };
+  const g = aggregateGenres(artists, tags, { maxSlices: 3 });
+  assert.equal(g[0].label, 'R&B');
+  assert.equal(g.length, 4, '3 genres + Other');
+  assert.ok(g[3].other);
+  assert.equal(g.reduce((s, x) => s + x.pct, 0), 100);
+  assert.ok(!g.some((x) => /seen live/i.test(x.label)));
+  assert.deepEqual(aggregateGenres(['A'], {}), []);
+});
+
+test('aggregateGenres ignores a tag equal to the artist name', () => {
+  const g = aggregateGenres(['Pop'], { Pop: ['pop', 'rock'] });
+  assert.deepEqual(g.map((x) => x.label), ['Rock']);
+});
+
+test('albumsFromTracks ranks albums by how many top tracks they hold', () => {
+  const al = (id) => ({ id, name: `Al ${id}`, artists: [{ name: 'X' }], image: `img${id}`, url: '' });
+  const tracks = [{ album: al(1) }, { album: al(2) }, { album: al(2) }, { album: null }];
+  const r = albumsFromTracks(tracks);
+  assert.deepEqual(r.map((a) => a.name), ['Al 2', 'Al 1']);
+  assert.equal(r[0].artist, 'X');
+});
+
+test('spotify search links and copied track list', () => {
+  assert.equal(spotifySearchUrl('A & B', 'Song #1'), 'https://open.spotify.com/search/Song%20%231%20A%20%26%20B');
+  assert.equal(trackListText([{ artist: 'A', track: 'S' }], 'T'), 'T\n\n1. S by A');
+});
