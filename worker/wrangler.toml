@@ -1,6 +1,9 @@
 name = "spotifind-api"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
+# Serve at spotifind-api.<account>.workers.dev only; no per-version preview URLs.
+workers_dev = true
+preview_urls = false
 
 [vars]
 # Comma-separated. Local http://127.0.0.1 and http://localhost are always allowed.
@@ -11,7 +14,7 @@ ALLOWED_ORIGINS = "https://semajjohnson.github.io"
 [[d1_databases]]
 binding = "DB"
 database_name = "spotifind"
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "83680066-8aab-4b0d-b7dd-8b7aee2af2d2"
 
 # Per-visitor limit on API calls. One full run uses about 15-20 calls.
 [[ratelimits]]
