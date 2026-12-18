@@ -126,6 +126,10 @@ export function scoreCandidates(seeds, similarBySeed, known = []) {
   for (const n of known) exclude.add(normName(n));
   for (const n of seeds) exclude.add(normName(n));
 
+  // Every name any seed points to, for spotting "A & B" collaboration entries.
+  const allNames = new Set(exclude);
+  for (const seed of seeds) for (const sim of (similarBySeed && similarBySeed[seed]) || []) if (sim && sim.name) allNames.add(normName(sim.name));
+
   const byKey = new Map();
   seeds.forEach((seed, i) => {
     // Earlier seeds (your most played) count more, but never less than half.
@@ -133,7 +137,7 @@ export function scoreCandidates(seeds, similarBySeed, known = []) {
     for (const sim of (similarBySeed && similarBySeed[seed]) || []) {
       if (!sim || !sim.name) continue;
       const key = normName(sim.name);
-      if (!key || exclude.has(key) || COLLAB_NAME.test(sim.name)) continue;
+      if (!key || exclude.has(key) || COLLAB_NAME.test(sim.name) || isCollab(sim.name, allNames)) continue;
       let c = byKey.get(key);
       if (!c) {
         c = { name: sim.name, url: sim.url || '', score: 0, links: [] };
@@ -150,6 +154,47 @@ export function scoreCandidates(seeds, similarBySeed, known = []) {
       c.links.sort((a, b) => b.contrib - a.contrib);
       return { name: c.name, url: c.url, score: round3(c.score), because: c.links.slice(0, 2).map((l) => l.seed) };
     })
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+}
+
+// "Doja Cat & The Weeknd" is a collaboration if either side is an artist we've seen.
+// "Simon & Garfunkel" survives because neither half appears on its own.
+export function isCollab(name, knownNames) {
+  const parts = String(name).split(/\s+&\s+/);
+  if (parts.length < 2) return false;
+  return parts.some((p) => knownNames.has(normName(p)));
+}
+
+/**
+ * Second hop: artists similar to the small artists we already found. Small
+ * artists' neighbours tend to be small too, and they stay on-taste.
+ * parents: [{ name, because }] (already-found small artists)
+ * similarByParent: { [parent.name]: [{ name, match, url }] }
+ * exclude: names already known or already checked
+ */
+export function scoreSecondHop(parents, similarByParent, exclude = []) {
+  const skip = new Set([...exclude].map(normName));
+  for (const p of parents) skip.add(normName(p.name));
+  const allNames = new Set(skip);
+  for (const p of parents) for (const sim of (similarByParent && similarByParent[p.name]) || []) if (sim && sim.name) allNames.add(normName(sim.name));
+
+  const byKey = new Map();
+  for (const p of parents) {
+    for (const sim of (similarByParent && similarByParent[p.name]) || []) {
+      if (!sim || !sim.name) continue;
+      const key = normName(sim.name);
+      if (!key || skip.has(key) || COLLAB_NAME.test(sim.name) || isCollab(sim.name, allNames)) continue;
+      let c = byKey.get(key);
+      if (!c) {
+        c = { name: sim.name, url: sim.url || '', score: 0, because: p.because || [], via: p.name, hops: 0 };
+        byKey.set(key, c);
+      }
+      c.score += Number(sim.match) || 0;
+      c.hops++;
+    }
+  }
+  return [...byKey.values()]
+    .map((c) => ({ name: c.name, url: c.url, score: round3(c.score), because: c.because, via: c.via }))
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 }
 

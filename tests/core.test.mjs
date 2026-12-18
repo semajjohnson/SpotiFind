@@ -16,6 +16,8 @@ import {
   isPlaceholderImage,
   interleaveBySeed,
   baseTitle,
+  isCollab,
+  scoreSecondHop,
 } from '../js/core.js';
 
 test('normName folds case, accents, "The" and spacing', () => {
@@ -224,4 +226,33 @@ test('albumsFromTracks ranks albums by how many top tracks they hold', () => {
 test('spotify search links and copied track list', () => {
   assert.equal(spotifySearchUrl('A & B', 'Song #1'), 'https://open.spotify.com/search/Song%20%231%20A%20%26%20B');
   assert.equal(trackListText([{ artist: 'A', track: 'S' }], 'T'), 'T\n\n1. S by A');
+});
+
+test('isCollab only drops "A & B" when a half is a known artist', () => {
+  const known = new Set(['doja cat', 'sza']);
+  assert.ok(isCollab('Doja Cat & The Weeknd', known));
+  assert.ok(!isCollab('Simon & Garfunkel', known));
+  assert.ok(!isCollab('Doja Cat', known));
+});
+
+test('scoreCandidates drops collaborations of artists already in the lists', () => {
+  const c = scoreCandidates(['SZA'], { SZA: [{ name: 'Doja Cat', match: 0.6 }, { name: 'Doja Cat & The Weeknd', match: 0.5 }, { name: 'Simon & Garfunkel', match: 0.1 }] }, []);
+  assert.deepEqual(c.map((x) => x.name), ['Doja Cat', 'Simon & Garfunkel']);
+});
+
+test('scoreSecondHop keeps the original seed, skips checked names, merges overlaps', () => {
+  const parents = [
+    { name: 'Jolianne', because: ['Daniel Caesar'] },
+    { name: 'Charities', because: ['Steve Lacy'] },
+  ];
+  const hop = {
+    Jolianne: [{ name: 'Tiny One', match: 0.95 }, { name: 'Already Checked', match: 0.8 }, { name: 'Shared', match: 0.4 }],
+    Charities: [{ name: 'Shared', match: 0.5 }, { name: 'Jolianne', match: 0.3 }],
+  };
+  const r = scoreSecondHop(parents, hop, ['already checked']);
+  assert.deepEqual(r.map((x) => x.name), ['Tiny One', 'Shared']);
+  assert.deepEqual(r[0].because, ['Daniel Caesar']);
+  assert.equal(r[0].via, 'Jolianne');
+  assert.equal(r[1].score, 0.9);
+  assert.deepEqual(scoreSecondHop([], {}, []), []);
 });

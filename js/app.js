@@ -9,6 +9,9 @@ import {
   buildPlaylist,
   fmtCount,
   interleaveBySeed,
+  filterByListeners,
+  scoreSecondHop,
+  TIER_ORDER,
   isPlaceholderImage,
   isValidLastfmUser,
   parseArtistList,
@@ -470,7 +473,7 @@ async function discover(profile, opts, current) {
   // artists gets its share of the lookups, in stages until there are enough.
   const toCheck = interleaveBySeed(candidates);
   const info = { ...(profile.info || {}) };
-  const stages = [0, 60, 120, 180];
+  const stages = [0, 60, 120];
   let pick = null;
   for (let i = 0; i < stages.length - 1 && stages[i] < toCheck.length; i++) {
     say(i === 0 ? `Checking how many listeners ${Math.min(toCheck.length, 60)} artists have…` : 'Digging deeper for smaller artists…');
@@ -478,6 +481,26 @@ async function discover(profile, opts, current) {
     if (!current()) return;
     pick = pickArtists(candidates, info, opts.tier, opts.length);
     if (!pick.widened && pick.picks.length >= opts.length) break;
+  }
+
+  // Not enough small artists? Hop once more from the smallest ones we found.
+  let pool = candidates;
+  if (pick.widened || pick.picks.length < opts.length) {
+    const nextTier = TIER_ORDER[Math.min(TIER_ORDER.indexOf(opts.tier) + 1, TIER_ORDER.length - 1)];
+    const small = filterByListeners(candidates, info, TIERS[nextTier].max).picks;
+    const parents = interleaveBySeed(small).slice(0, MAX_SEEDS);
+    if (parents.length) {
+      say(`Following ${parents.length} small artists to find even smaller ones…`);
+      const hop = await api.similar(parents.map((p) => p.name));
+      if (!current()) return;
+      const checked = Object.keys(info);
+      const second = interleaveBySeed(scoreSecondHop(parents, hop, [...known, ...seeds, ...checked]));
+      Object.assign(info, await api.info(second.slice(0, 60).map((c) => c.name)));
+      if (!current()) return;
+      // First-hop matches stay ahead of second-hop ones.
+      pool = candidates.concat(second);
+      pick = pickArtists(pool, info, opts.tier, opts.length);
+    }
   }
   if (!current()) return;
   if (!pick.picks.length) throw new Error('No small artists matched your taste this time. Try Rising or Emerging.');

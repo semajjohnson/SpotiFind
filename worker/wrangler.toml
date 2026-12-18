@@ -16,12 +16,13 @@ binding = "DB"
 database_name = "spotifind"
 database_id = "83680066-8aab-4b0d-b7dd-8b7aee2af2d2"
 
-# Per-visitor limit on API calls. One full run uses about 15-20 calls.
+# Per-visitor limit on API calls. One full run uses about 20-30 calls, and phone
+# carriers often put many people behind one IP, so leave headroom.
 [[ratelimits]]
 name = "API_LIMITER"
 namespace_id = "41001"
   [ratelimits.simple]
-  limit = 60
+  limit = 120
   period = 60
 
 # Per-visitor limit on proxied cover images (a 5x5 collage is 25 images).
