@@ -26,7 +26,7 @@ jobs:
       - name: Bundle site
         run: |
           mkdir _site
-          cp index.html styles.css favicon.svg _site/
+          cp index.html styles.css favicon.svg og-image.png _site/
           cp -r js _site/js
       - uses: actions/upload-pages-artifact@v3
       - id: deployment

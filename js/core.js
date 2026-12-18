@@ -36,7 +36,7 @@ export const MAX_TYPED_ARTISTS = 10;
 const LASTFM_PLACEHOLDER = '2a96cbd8b46e442fc41c2b86b821562f';
 
 const COLLAB_NAME = /\b(feat\.?|ft\.?|featuring)\s|\s(x|vs\.?)\s|,/i;
-const ALT_VERSION = /\b(remix|live|instrumental|acoustic|sped up|slowed|reverb|edit|demo|karaoke)\b/i;
+const ALT_VERSION = /\b(remix|live|instrumental|acoustic|sped up|slowed|reverb|edit|demo|karaoke|version|ukulele|piano|stripped|cover|mix|session)\b/i;
 
 export function normName(s) {
   return String(s == null ? '' : s)
@@ -84,9 +84,35 @@ export function fmtCount(n) {
   if (v >= 1e3) return `${trim1(v / 1e3)}K`;
   return String(Math.round(v));
 }
+// One decimal, so near-identical counts don't all read as the same "158K".
 function trim1(x) {
-  const s = x >= 100 ? String(Math.round(x)) : x.toFixed(1);
+  const s = x.toFixed(1);
   return s.endsWith('.0') ? s.slice(0, -2) : s;
+}
+
+/** Base song title for spotting versions: "Song (feat. X) - Ukulele Version" -> "song". */
+export function baseTitle(t) {
+  return normName(String(t || '').replace(/\s*[([].*?[)\]]/g, ' ').replace(/\s+-\s+.*$/, ''));
+}
+
+/**
+ * Round-robin by the seed each item mainly came from (item.because[0]), keeping
+ * score order within each seed. Stops one strongly-connected artist from
+ * filling the whole playlist.
+ */
+export function interleaveBySeed(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const key = (it.because && it.because[0]) || '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(it);
+  }
+  const queues = [...groups.values()];
+  const out = [];
+  for (let round = 0; out.length < items.length; round++) {
+    for (const q of queues) if (q[round]) out.push(q[round]);
+  }
+  return out;
 }
 
 /**
@@ -178,7 +204,7 @@ export function pickArtists(candidates, infoByName, tierKey, wanted) {
     result = filterByListeners(candidates, infoByName, TIERS[tierUsed].max);
     if (result.picks.length >= enough) break;
   }
-  return { picks: result.picks.slice(0, wanted), stats: result.stats, tierUsed, widened: tierUsed !== TIER_ORDER[start] };
+  return { picks: interleaveBySeed(result.picks).slice(0, wanted), stats: result.stats, tierUsed, widened: tierUsed !== TIER_ORDER[start] };
 }
 
 /**
@@ -196,14 +222,23 @@ export function buildPlaylist(picks, topTracksByArtist, length) {
 
   const out = [];
   const used = new Set();
+  const nextTrack = (q) => {
+    // Skip versions of a song this artist already has in the playlist.
+    while (q.tracks.length) {
+      const t = q.tracks.shift();
+      const key = `${normName(q.artist.name)}|${baseTitle(t.name)}`;
+      if (!used.has(key)) {
+        used.add(key);
+        return t;
+      }
+    }
+    return null;
+  };
   for (let round = 0; round < 2 && out.length < length; round++) {
     for (const q of queues) {
       if (out.length >= length) break;
-      const t = q.tracks[round];
+      const t = nextTrack(q);
       if (!t) continue;
-      const key = `${normName(q.artist.name)}|${normName(t.name)}`;
-      if (used.has(key)) continue;
-      used.add(key);
       out.push({
         artist: q.artist.name,
         artistUrl: q.artist.url || '',
@@ -225,6 +260,14 @@ const TAG_BLOCKLIST = new Set([
   'british', 'american', 'english', 'uk', 'usa', 'us', 'canadian', 'australian', 'swedish', 'german',
   'french', 'irish', 'scottish', 'nigerian', 'african', 'brazilian', 'mexican', 'spanish', 'italian',
   'new york', 'london', 'los angeles', 'atlanta', 'chicago', 'toronto', 'california',
+  'philippines', 'filipino', 'opm', 'new zealand', 'canada', 'australia', 'united kingdom', 'england',
+  'japan', 'korea', 'south korea', 'nigeria', 'ghana', 'south africa', 'brazil', 'mexico', 'france',
+  'germany', 'sweden', 'norway', 'denmark', 'finland', 'netherlands', 'dutch', 'belgium', 'spain',
+  'italy', 'ireland', 'scotland', 'wales', 'welsh', 'jamaica', 'jamaican', 'puerto rico', 'colombia',
+  'colombian', 'argentina', 'chile', 'india', 'indian', 'indonesia', 'indonesian', 'thai', 'vietnamese',
+  'chinese', 'taiwanese', 'norwegian', 'danish', 'finnish', 'polish', 'russian', 'turkish', 'portuguese',
+  'icelandic', 'kiwi', 'aussie', 'texas', 'brooklyn', 'detroit', 'houston', 'memphis', 'seattle',
+  'philadelphia', 'bay area', 'manchester', 'paris', 'berlin', 'tokyo', 'seoul', 'lagos',
 ]);
 
 const TAG_ALIASES = {
@@ -241,9 +284,13 @@ const TAG_ALIASES = {
   'indie-rock': 'indie rock',
   'neo soul': 'neo-soul',
   'neosoul': 'neo-soul',
+  'alternative rnb': 'alt r&b',
+  'alternative r&b': 'alt r&b',
+  'alt rnb': 'alt r&b',
+  'alt-r&b': 'alt r&b',
 };
 
-const TITLE_SPECIAL = { 'r&b': 'R&B', 'hip-hop': 'Hip-Hop', 'edm': 'EDM', 'uk garage': 'UK Garage', 'k-pop': 'K-Pop', 'j-pop': 'J-Pop', 'lo-fi': 'Lo-Fi', 'neo-soul': 'Neo-Soul' };
+const TITLE_SPECIAL = { 'alt r&b': 'Alt R&B', 'r&b': 'R&B', 'hip-hop': 'Hip-Hop', 'edm': 'EDM', 'uk garage': 'UK Garage', 'k-pop': 'K-Pop', 'j-pop': 'J-Pop', 'lo-fi': 'Lo-Fi', 'neo-soul': 'Neo-Soul' };
 
 export function canonicalTag(tag) {
   const t = String(tag || '').toLowerCase().replace(/\s+/g, ' ').trim();

@@ -14,6 +14,8 @@ import {
   spotifySearchUrl,
   trackListText,
   isPlaceholderImage,
+  interleaveBySeed,
+  baseTitle,
 } from '../js/core.js';
 
 test('normName folds case, accents, "The" and spacing', () => {
@@ -45,6 +47,37 @@ test('fmtCount', () => {
   assert.equal(fmtCount(12345), '12.3K');
   assert.equal(fmtCount(250000), '250K');
   assert.equal(fmtCount(1250000), '1.3M');
+  assert.equal(fmtCount(157631), '157.6K', 'one decimal so near-equal counts look different');
+  assert.equal(fmtCount(158491), '158.5K');
+});
+
+test('baseTitle strips features, brackets and version suffixes', () => {
+  assert.equal(baseTitle('close with desires (feat. thuy)'), 'close with desires');
+  assert.equal(baseTitle('close with desires (right person wrong timing)'), 'close with desires');
+  assert.equal(baseTitle('Lemonade - Ukulele Version'), 'lemonade');
+  assert.equal(baseTitle('Song [Remastered]'), 'song');
+});
+
+test('interleaveBySeed takes turns across seeds, keeping order within each', () => {
+  const items = [
+    { name: 'd1', because: ['Daniel'] },
+    { name: 'd2', because: ['Daniel'] },
+    { name: 'd3', because: ['Daniel'] },
+    { name: 's1', because: ['SZA'] },
+    { name: 'l1', because: ['Lacy'] },
+    { name: 's2', because: ['SZA'] },
+  ];
+  assert.deepEqual(interleaveBySeed(items).map((i) => i.name), ['d1', 's1', 'l1', 'd2', 's2', 'd3']);
+  assert.deepEqual(interleaveBySeed([]), []);
+});
+
+test('pickArtists spreads picks across seeds', () => {
+  const cands = [];
+  for (let i = 0; i < 10; i++) cands.push({ name: `D${i}`, because: ['Daniel'] });
+  cands.push({ name: 'S0', because: ['SZA'] }, { name: 'S1', because: ['SZA'] });
+  const info = Object.fromEntries(cands.map((c) => [c.name, { name: c.name, listeners: 5000 }]));
+  const r = pickArtists(cands, info, 'underground', 4);
+  assert.deepEqual(r.picks.map((p) => p.name), ['D0', 'S0', 'D1', 'S1']);
 });
 
 test('placeholder images are detected', () => {
@@ -133,10 +166,16 @@ test('buildPlaylist: one song per artist, originals before remixes, second round
     B: [{ name: 'Bee' }],
   };
   const p = buildPlaylist(picks, tracks, 3);
-  assert.deepEqual(p.map((x) => `${x.artist}:${x.track}`), ['A:Song', 'B:Bee', 'A:Other']);
+  assert.deepEqual(p.map((x) => `${x.artist}:${x.track}`), ['A:Song', 'B:Bee', 'A:Other'], 'the remix of Song is skipped as a duplicate');
   assert.deepEqual(p[0].because, ['X']);
   assert.equal(buildPlaylist(picks, tracks, 1).length, 1);
   assert.deepEqual(buildPlaylist(picks, {}, 5), []);
+});
+
+test('buildPlaylist never uses two versions of one song', () => {
+  const picks = [{ name: 'Jeremy', listeners: 1, because: [] }];
+  const tracks = { Jeremy: [{ name: 'Lemonade - Ukulele Version' }, { name: 'Lemonade' }, { name: 'Lemonade (feat. X)' }] };
+  assert.deepEqual(buildPlaylist(picks, tracks, 5).map((x) => x.track), ['Lemonade']);
 });
 
 test('canonicalTag drops junk and merges aliases', () => {
@@ -147,6 +186,9 @@ test('canonicalTag drops junk and merges aliases', () => {
   assert.equal(canonicalTag('Hip Hop'), 'hip-hop');
   assert.equal(canonicalTag('RnB'), 'r&b');
   assert.equal(canonicalTag('indie'), 'indie');
+  assert.equal(canonicalTag('philippines'), null);
+  assert.equal(canonicalTag('New Zealand'), null);
+  assert.equal(canonicalTag('Alternative RnB'), 'alt r&b');
 });
 
 test('aggregateGenres: top slices + Other, percents sum to 100', () => {

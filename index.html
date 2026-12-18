@@ -9,6 +9,12 @@
     <meta property="og:title" content="SpotiFind" />
     <meta property="og:description" content="Your top artists, albums and genres, plus a playlist of up-and-coming artists picked from your taste." />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://semajjohnson.github.io/SpotiFind/" />
+    <meta property="og:image" content="https://semajjohnson.github.io/SpotiFind/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SpotiFind: find your next favorite artist before everyone else does." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -61,7 +67,7 @@
           <div role="tabpanel" id="panel-artists" aria-labelledby="tab-artists" hidden>
             <div class="field">
               <label for="artists">Artists you love <span class="muted">(3 to 10, one per line or comma-separated)</span></label>
-              <textarea id="artists" name="artists" rows="4" placeholder="Frank Ocean&#10;Steve Lacy&#10;SZA"></textarea>
+              <textarea id="artists" name="artists" rows="5" placeholder="Frank Ocean&#10;Steve Lacy&#10;SZA"></textarea>
             </div>
           </div>
 
@@ -79,7 +85,7 @@
           </div>
 
           <fieldset class="tiers">
-            <legend>How underground?</legend>
+            <legend>How underground? <span class="muted">by Last.fm listeners</span></legend>
             <div class="seg">
               <input type="radio" name="tier" id="tier-underground" value="underground" checked />
               <label for="tier-underground"><b>Underground</b><span>under 25K</span></label>
@@ -144,6 +150,8 @@
                 <label for="cl-artists">Artists</label>
               </div>
               <div class="seg small" role="radiogroup" aria-label="Grid size">
+                <input type="radio" name="cl-grid" id="cl-2" value="2" />
+                <label for="cl-2">2×2</label>
                 <input type="radio" name="cl-grid" id="cl-3" value="3" checked />
                 <label for="cl-3">3×3</label>
                 <input type="radio" name="cl-grid" id="cl-4" value="4" />
@@ -167,7 +175,6 @@
               <img id="genres-img" alt="" hidden />
               <p class="status" id="genres-status" role="status" aria-live="polite"></p>
             </figure>
-            <ul class="genre-list" id="genre-list"></ul>
             <button type="button" class="btn" id="genres-save" disabled>Save image</button>
           </section>
         </div>

@@ -78,7 +78,8 @@ export default {
         case '/info':
           return ok(await batch(env, ctx, 'info', cleanNames(q.getAll('a')), TTL.info, (n) => lastfmInfo(env, n)), cors);
         case '/similar':
-          return ok(await batch(env, ctx, 'similar', cleanNames(q.getAll('a')), TTL.similar, (n) => lastfmSimilar(env, n)), cors);
+          // Prefix names the list length: changing the limit must not reuse old cached lists.
+          return ok(await batch(env, ctx, 'sim100', cleanNames(q.getAll('a')), TTL.similar, (n) => lastfmSimilar(env, n)), cors);
         case '/toptracks':
           return ok(await batch(env, ctx, 'toptracks', cleanNames(q.getAll('a')), TTL.toptracks, (n) => lastfmTopTracks(env, n)), cors);
         case '/deezer/artists':
@@ -259,7 +260,7 @@ async function lastfmInfo(env, artist) {
 }
 
 async function lastfmSimilar(env, artist) {
-  const body = await lastfm(env, { method: 'artist.getsimilar', artist, autocorrect: '1', limit: '40' });
+  const body = await lastfm(env, { method: 'artist.getsimilar', artist, autocorrect: '1', limit: '100' });
   return body ? shapeSimilar(body) : [];
 }
 

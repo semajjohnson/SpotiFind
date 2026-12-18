@@ -8,6 +8,7 @@ import {
   aggregateGenres,
   buildPlaylist,
   fmtCount,
+  interleaveBySeed,
   isPlaceholderImage,
   isValidLastfmUser,
   parseArtistList,
@@ -17,7 +18,7 @@ import {
   trackListText,
 } from './core.js';
 import { api, trackKey } from './api.js';
-import { drawCollage, drawGenreChart, shareOrDownload, GENRE_COLORS, OTHER_COLOR } from './canvas.js';
+import { drawCollage, drawGenreChart, shareOrDownload } from './canvas.js';
 import * as spotify from './spotify.js';
 
 const $ = (id) => document.getElementById(id);
@@ -248,7 +249,7 @@ async function run(opts) {
 function resetResults() {
   stopPreview();
   state.playlist = [];
-  for (const id of ['playlist', 'artist-grid', 'album-list', 'genre-list']) $(id).replaceChildren();
+  for (const id of ['playlist', 'artist-grid', 'album-list']) $(id).replaceChildren();
   for (const id of ['discover-status', 'collage-status', 'genres-status', 'discover-sub']) $(id).textContent = '';
   $('discover-actions').hidden = true;
   for (const id of ['collage-img', 'genres-img']) $(id).hidden = true;
@@ -259,7 +260,16 @@ function sectionError(statusId, err) {
   console.error(err);
   const box = $(statusId);
   box.textContent = err && err.message ? err.message : 'This part failed to load.';
+  box.classList.remove('loading');
   box.classList.add('error');
+}
+
+/** Status line text; a trailing "…" means work is in progress and shows a spinner. */
+function setStatus(id, text) {
+  const box = $(id);
+  box.textContent = text;
+  box.classList.remove('error');
+  box.classList.toggle('loading', /…$/.test(text));
 }
 
 async function loadProfile(opts) {
@@ -374,11 +384,9 @@ async function renderCollage() {
   if (!profile) return;
   const job = ++collageJob;
   const src = document.querySelector('input[name="cl-src"]:checked').value;
-  const grid = Number(document.querySelector('input[name="cl-grid"]:checked').value);
+  let grid = Number(document.querySelector('input[name="cl-grid"]:checked').value);
   const labels = $('cl-labels').checked;
-  const status = $('collage-status');
-  status.classList.remove('error');
-  status.textContent = 'Drawing your collage…';
+  setStatus('collage-status', 'Drawing your collage…');
   $('collage-save').disabled = true;
 
   let items;
@@ -389,12 +397,19 @@ async function renderCollage() {
     items = profile.artists.map((a) => ({ image: a.image, title: a.name, subtitle: '' }));
   }
   if (job !== collageJob) return;
-  if (items.filter((i) => i.image).length < 4) {
-    status.textContent = state.source === 'artists'
+  // Use the biggest grid the artwork can fill, and grey out sizes it can't.
+  const available = items.filter((i) => i.image).length;
+  for (const n of [2, 3, 4, 5]) $(`cl-${n}`).disabled = n * n > available;
+  if (available < 4) {
+    setStatus('collage-status', state.source === 'artists'
       ? 'Collages need at least 4 artists with photos. Add more artists, or use Last.fm for a collage of your real top albums.'
-      : 'Not enough artwork for a collage yet. Try a longer time range.';
+      : 'Not enough artwork for a collage yet. Try a longer time range.');
     $('collage-img').hidden = true;
     return;
+  }
+  if (grid * grid > available) {
+    grid = Math.floor(Math.sqrt(available));
+    $(`cl-${grid}`).checked = true;
   }
 
   const canvas = $('collage-canvas');
@@ -404,15 +419,14 @@ async function renderCollage() {
   img.src = canvas.toDataURL('image/png');
   img.alt = `${grid} by ${grid} collage of ${src === 'albums' ? 'top albums' : 'top artists'}: ${items.slice(0, grid * grid).map((i) => i.title).join(', ')}`;
   img.hidden = false;
-  status.textContent = drawn < grid * grid ? 'Some artwork was missing, so a few tiles show names only.' : '';
+  setStatus('collage-status', drawn < grid * grid ? 'Some artwork didn\'t load, so a few tiles show names only.' : '');
   $('collage-save').disabled = false;
 }
 
 // ---------- genres ----------
 
 async function renderGenres(profile, current) {
-  const status = $('genres-status');
-  status.textContent = 'Reading genres…';
+  setStatus('genres-status', 'Reading genres…');
   const names = profile.artists.slice(0, Math.max(MAX_SEEDS, 15)).map((a) => a.name);
   const info = await api.info(names);
   if (!current()) return;
@@ -421,7 +435,7 @@ async function renderGenres(profile, current) {
   for (const n of names) tags[n] = (info[n] && info[n].tags) || [];
   const slices = aggregateGenres(names, tags);
   if (!slices.length) {
-    status.textContent = "Last.fm doesn't have genre tags for these artists yet.";
+    setStatus('genres-status', "Last.fm doesn't have genre tags for these artists yet.");
     return;
   }
 
@@ -432,12 +446,7 @@ async function renderGenres(profile, current) {
   img.src = canvas.toDataURL('image/png');
   img.alt = `Donut chart of top genres: ${slices.map((s) => `${s.label} ${s.pct}%`).join(', ')}.`;
   img.hidden = false;
-  status.textContent = '';
-  $('genre-list').replaceChildren(
-    ...slices.map((s, i) =>
-      el('li', {}, el('span', { className: 'swatch', style: `background:${s.other ? OTHER_COLOR : GENRE_COLORS[i]}` }), el('span', {}, s.label), el('span', { className: 'muted' }, `${s.pct}%`))
-    )
-  );
+  setStatus('genres-status', '');
   $('genres-save').disabled = false;
 }
 
@@ -446,9 +455,8 @@ async function renderGenres(profile, current) {
 async function discover(profile, opts, current) {
   const status = $('discover-status');
   const say = (t) => {
-    if (current()) status.textContent = t;
+    if (current()) setStatus('discover-status', t);
   };
-  status.classList.remove('error');
   const seeds = profile.artists.slice(0, MAX_SEEDS).map((a) => a.name);
   const known = profile.artists.map((a) => a.name);
 
@@ -458,14 +466,18 @@ async function discover(profile, opts, current) {
   const candidates = scoreCandidates(seeds, similar, known);
   if (!candidates.length) throw new Error("Last.fm doesn't know enough about these artists to suggest similar ones. Try adding more artists.");
 
-  say(`Checking how many listeners ${Math.min(candidates.length, 60)} artists have…`);
+  // Check listener counts in seed-interleaved order, so every one of your
+  // artists gets its share of the lookups, in stages until there are enough.
+  const toCheck = interleaveBySeed(candidates);
   const info = { ...(profile.info || {}) };
-  Object.assign(info, await api.info(candidates.slice(0, 60).map((c) => c.name)));
-  let pick = pickArtists(candidates, info, opts.tier, opts.length);
-  if (pick.picks.length < opts.length && candidates.length > 60) {
-    say('Digging a little deeper…');
-    Object.assign(info, await api.info(candidates.slice(60, 100).map((c) => c.name)));
+  const stages = [0, 60, 120, 180];
+  let pick = null;
+  for (let i = 0; i < stages.length - 1 && stages[i] < toCheck.length; i++) {
+    say(i === 0 ? `Checking how many listeners ${Math.min(toCheck.length, 60)} artists have…` : 'Digging deeper for smaller artists…');
+    Object.assign(info, await api.info(toCheck.slice(stages[i], stages[i + 1]).map((c) => c.name)));
+    if (!current()) return;
     pick = pickArtists(candidates, info, opts.tier, opts.length);
+    if (!pick.widened && pick.picks.length >= opts.length) break;
   }
   if (!current()) return;
   if (!pick.picks.length) throw new Error('No small artists matched your taste this time. Try Rising or Emerging.');
@@ -582,15 +594,15 @@ async function copyList() {
 async function saveToSpotify() {
   const btn = $('save-spotify');
   const status = $('discover-status');
-  status.classList.remove('error');
   btn.disabled = true;
   try {
     const res = await spotify.savePlaylist(
       state.playlistTitle,
       'Up-and-coming artists picked from my taste by SpotiFind.',
       state.playlist,
-      (i, n) => (status.textContent = `Matching songs on Spotify… ${i}/${n}`)
+      (i, n) => setStatus('discover-status', `Matching songs on Spotify (${i}/${n})…`)
     );
+    status.classList.remove('loading');
     status.replaceChildren(
       `Saved ${res.added} songs to a private playlist${res.missing ? ` (${res.missing} weren't on Spotify)` : ''}. `,
       safeUrl(res.url) ? el('a', { href: res.url, target: '_blank', rel: 'noopener' }, 'Open it in Spotify') : ''
