@@ -18,6 +18,7 @@ import {
   baseTitle,
   isCollab,
   scoreSecondHop,
+  TIERS,
 } from '../js/core.js';
 
 test('normName folds case, accents, "The" and spacing', () => {
@@ -255,4 +256,8 @@ test('scoreSecondHop keeps the original seed, skips checked names, merges overla
   assert.equal(r[0].via, 'Jolianne');
   assert.equal(r[1].score, 0.9);
   assert.deepEqual(scoreSecondHop([], {}, []), []);
+});
+
+test('tier ceilings match the labels on the page (50K / 150K / 400K)', () => {
+  assert.deepEqual([TIERS.underground.max, TIERS.rising.max, TIERS.emerging.max], [50000, 150000, 400000]);
 });

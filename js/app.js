@@ -495,11 +495,16 @@ async function discover(profile, opts, current) {
       if (!current()) return;
       const checked = Object.keys(info);
       const second = interleaveBySeed(scoreSecondHop(parents, hop, [...known, ...seeds, ...checked]));
-      Object.assign(info, await api.info(second.slice(0, 60).map((c) => c.name)));
-      if (!current()) return;
       // First-hop matches stay ahead of second-hop ones.
       pool = candidates.concat(second);
-      pick = pickArtists(pool, info, opts.tier, opts.length);
+      for (const [from, to] of [[0, 60], [60, 120]]) {
+        if (from >= second.length) break;
+        if (from > 0) say('Almost there, checking a few more small artists…');
+        Object.assign(info, await api.info(second.slice(from, to).map((c) => c.name)));
+        if (!current()) return;
+        pick = pickArtists(pool, info, opts.tier, opts.length);
+        if (!pick.widened && pick.picks.length >= opts.length) break;
+      }
     }
   }
   if (!current()) return;

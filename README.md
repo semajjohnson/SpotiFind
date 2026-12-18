@@ -17,7 +17,7 @@ Live site: https://semajjohnson.github.io/SpotiFind/
 
 Playlist picks: take your top 10 artists → collect ~40 similar artists each → drop anyone you already
 listen to → score by how strongly (and how many of) your artists point to them → keep artists
-under the chosen listener ceiling (Underground < 25K, Rising < 100K, Emerging < 300K; at least
+under the chosen listener ceiling (Underground < 50K, Rising < 150K, Emerging < 400K; at least
 1K so it isn't noise) → one top song per artist. If too few qualify, it widens one tier and says so.
 
 ### Why Last.fm instead of "Log in with Spotify"

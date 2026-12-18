@@ -19,9 +19,9 @@ export const SPOTIFY_RANGES = {
 // "Up and coming" is measured in Last.fm listeners (unique people who have
 // scrobbled the artist). Spotify no longer exposes popularity or followers.
 export const TIERS = {
-  underground: { label: 'Underground', max: 25000 },
-  rising: { label: 'Rising', max: 100000 },
-  emerging: { label: 'Emerging', max: 300000 },
+  underground: { label: 'Underground', max: 50000 },
+  rising: { label: 'Rising', max: 150000 },
+  emerging: { label: 'Emerging', max: 400000 },
 };
 export const TIER_ORDER = ['underground', 'rising', 'emerging'];
 
