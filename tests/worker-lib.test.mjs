@@ -9,6 +9,7 @@ import {
   lastfmImage,
   shapeTop,
   shapeInfo,
+  shapeTopTags,
   shapeSimilar,
   shapeTopTracks,
   shapeDeezerArtist,
@@ -76,6 +77,14 @@ test('worker: shapeInfo / shapeSimilar / shapeTopTracks', () => {
   assert.deepEqual(shapeSimilar({ similarartists: { artist: [{ name: 'B', match: '0.87654', url: '' }, { match: '1' }] } }), [{ name: 'B', match: 0.877, url: '' }]);
   const tt = shapeTopTracks({ toptracks: { track: Array.from({ length: 8 }, (_, i) => ({ name: `t${i}`, listeners: '5' })) } });
   assert.equal(tt.length, 5);
+});
+
+test('worker: shapeTopTags keeps names + counts, drops empty ones', () => {
+  const body = { toptags: { tag: [{ name: 'alt r&b', count: 100 }, { name: 'neo-soul', count: '42' }, { name: 'x', count: 0 }, { count: 5 }] } };
+  assert.deepEqual(shapeTopTags(body), [{ name: 'alt r&b', count: 100 }, { name: 'neo-soul', count: 42 }]);
+  assert.deepEqual(shapeTopTags({ toptags: { tag: { name: 'solo', count: 100 } } }), [{ name: 'solo', count: 100 }]);
+  assert.deepEqual(shapeTopTags({}), []);
+  assert.equal(shapeTopTags({ toptags: { tag: Array.from({ length: 40 }, (_, i) => ({ name: `t${i}`, count: 50 })) } }).length, 20);
 });
 
 test('worker: Deezer artist match must be exact (no wrong photos)', () => {

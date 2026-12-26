@@ -25,6 +25,7 @@ import {
   shapeInfo,
   shapeSimilar,
   shapeTop,
+  shapeTopTags,
   shapeTopTracks,
   validUser,
 } from './lib.js';
@@ -39,6 +40,7 @@ const TTL = {
   top: HOUR, // listening history changes
   info: 3 * DAY, // listener counts move slowly
   similar: 7 * DAY,
+  tags: 7 * DAY, // genre tags rarely change
   toptracks: 3 * DAY,
   dzArtist: 7 * DAY,
   dzTrack: 20 * 60 * 1000, // Deezer preview links are signed and expire
@@ -77,6 +79,8 @@ export default {
           return ok(await top(env, ctx, q), cors, 300);
         case '/info':
           return ok(await batch(env, ctx, 'info', cleanNames(q.getAll('a')), TTL.info, (n) => lastfmInfo(env, n)), cors);
+        case '/tags':
+          return ok(await batch(env, ctx, 'tags', cleanNames(q.getAll('a')), TTL.tags, (n) => lastfmTopTags(env, n)), cors);
         case '/similar':
           // Prefix names the list length: changing the limit must not reuse old cached lists.
           return ok(await batch(env, ctx, 'sim100', cleanNames(q.getAll('a')), TTL.similar, (n) => lastfmSimilar(env, n)), cors);
@@ -257,6 +261,11 @@ async function lastfm(env, params) {
 async function lastfmInfo(env, artist) {
   const body = await lastfm(env, { method: 'artist.getinfo', artist, autocorrect: '1' });
   return body ? shapeInfo(body) : null;
+}
+
+async function lastfmTopTags(env, artist) {
+  const body = await lastfm(env, { method: 'artist.gettoptags', artist, autocorrect: '1' });
+  return body ? shapeTopTags(body) : [];
 }
 
 async function lastfmSimilar(env, artist) {

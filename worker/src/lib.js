@@ -114,6 +114,15 @@ export function shapeInfo(body) {
   };
 }
 
+/** artist.getTopTags -> [{ name, count }], best first. Count is 0-100, relative to the top tag. */
+export function shapeTopTags(body, max = 20) {
+  const list = asArray(body && body.toptags && body.toptags.tag);
+  return list
+    .map((t) => ({ name: String((t && t.name) || '').trim(), count: Number(t && t.count) || 0 }))
+    .filter((t) => t.name && t.count > 0)
+    .slice(0, max);
+}
+
 export function shapeSimilar(body) {
   const list = asArray(body && body.similarartists && body.similarartists.artist);
   return list.map((a) => ({ name: a.name, match: Math.round((Number(a.match) || 0) * 1000) / 1000, url: a.url || '' })).filter((a) => a.name);

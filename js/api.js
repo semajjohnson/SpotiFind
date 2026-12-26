@@ -59,6 +59,7 @@ export const api = {
       ['limit', String(limit)],
     ]),
   info: (names) => batched('/info', names),
+  tags: (names) => batched('/tags', names),
   similar: (names) => batched('/similar', names),
   topTracks: (names) => batched('/toptracks', names),
   deezerArtists: (names) => batched('/deezer/artists', names),

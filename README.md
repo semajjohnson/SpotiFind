@@ -10,7 +10,7 @@ Live site: https://semajjohnson.github.io/SpotiFind/
 | What you see | Where the data comes from |
 |---|---|
 | Top artists, top albums | Last.fm (`user.getTopArtists`, `user.getTopAlbums`), or Spotify for invited accounts |
-| Genre chart | Last.fm artist tags |
+| Genre chart | Last.fm artist tags (`artist.getTopTags`, specific genres first) |
 | Up-and-coming playlist | Last.fm similar artists, filtered by Last.fm **listener counts**, then each artist's top track |
 | Artist photos, song previews, covers | Deezer's public API |
 | Collage and chart images | Drawn in the browser on a canvas (1080×1080 and 1080×1350, Instagram sizes) |

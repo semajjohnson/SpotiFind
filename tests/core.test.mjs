@@ -192,9 +192,10 @@ test('canonicalTag drops junk and merges aliases', () => {
   assert.equal(canonicalTag('philippines'), null);
   assert.equal(canonicalTag('New Zealand'), null);
   assert.equal(canonicalTag('Alternative RnB'), 'alt r&b');
+  assert.equal(canonicalTag('contemporary r&b'), 'contemporary r&b', 'specific tags are not flattened');
 });
 
-test('aggregateGenres: top slices + Other, percents sum to 100', () => {
+test('aggregateGenres: plain tag lists still work, percents sum to 100', () => {
   const artists = ['A', 'B', 'C', 'D'];
   const tags = {
     A: ['rnb', 'soul', 'seen live', 'A'],
@@ -204,11 +205,57 @@ test('aggregateGenres: top slices + Other, percents sum to 100', () => {
   };
   const g = aggregateGenres(artists, tags, { maxSlices: 3 });
   assert.equal(g[0].label, 'R&B');
-  assert.equal(g.length, 4, '3 genres + Other');
-  assert.ok(g[3].other);
   assert.equal(g.reduce((s, x) => s + x.pct, 0), 100);
   assert.ok(!g.some((x) => /seen live/i.test(x.label)));
+  assert.ok(!g.some((x) => x.other), 'every artist fits one of the 3 slices');
   assert.deepEqual(aggregateGenres(['A'], {}), []);
+});
+
+const tt = (...pairs) => pairs.map(([name, count]) => ({ name, count }));
+
+test('aggregateGenres prefers specific tags over umbrella genres', () => {
+  const tags = {
+    A: tt(['rnb', 100], ['alternative rnb', 70], ['neo soul', 45], ['soul', 40]),
+    B: tt(['rnb', 100], ['neo-soul', 60], ['soul', 50]),
+    C: tt(['hip-hop', 100], ['rap', 80], ['cloud rap', 55]),
+  };
+  const labels = aggregateGenres(['A', 'B', 'C'], tags).map((x) => x.label);
+  assert.ok(labels.includes('Alt R&B'));
+  assert.ok(labels.includes('Neo-Soul'));
+  assert.ok(labels.includes('Cloud Rap'));
+  assert.ok(!labels.includes('R&B'), 'broad R&B loses to the specific tags');
+  assert.ok(!labels.includes('Other'));
+});
+
+test('aggregateGenres drops weak tags (count under 10)', () => {
+  const g = aggregateGenres(['A'], { A: tt(['shoegaze', 100], ['dream pop', 50], ['vaporwave', 4]) });
+  assert.deepEqual(g.map((x) => x.label), ['Shoegaze', 'Dream Pop']);
+});
+
+test('aggregateGenres: an artist only lands in Other if none of its tags made the chart', () => {
+  const tags = {
+    A: tt(['bedroom pop', 100], ['indie', 90]),
+    B: tt(['bedroom pop', 100], ['lo-fi', 70], ['indie', 80]),
+    C: tt(['indie', 100], ['math rock', 30]), // math rock misses the chart -> falls back to Indie
+    D: tt(['polka', 50]), // fits nothing
+  };
+  const g = aggregateGenres(['A', 'B', 'C', 'D'], tags, { maxSlices: 3 });
+  const byLabel = Object.fromEntries(g.map((x) => [x.label, x]));
+  assert.deepEqual(Object.keys(byLabel).sort(), ['Bedroom Pop', 'Indie', 'Lo-Fi', 'Other']);
+  // Only D (the lowest-ranked artist, weight 0.625 of 3.25 total) is in Other.
+  assert.equal(byLabel.Other.pct, 19);
+  assert.equal(g[g.length - 1].label, 'Other');
+  assert.equal(g.reduce((s, x) => s + x.pct, 0), 100);
+});
+
+test('aggregateGenres splits an artist between its tags on the chart, not into Other', () => {
+  // Old behaviour: A's third tag missed the 2-slice chart and leaked into Other.
+  const tags = {
+    A: tt(['alt r&b', 100], ['neo-soul', 80], ['jazz rap', 60]),
+    B: tt(['alt r&b', 100], ['neo-soul', 50]),
+  };
+  const g = aggregateGenres(['A', 'B'], tags, { maxSlices: 2 });
+  assert.deepEqual(g.map((x) => x.label), ['Alt R&B', 'Neo-Soul']);
 });
 
 test('aggregateGenres ignores a tag equal to the artist name', () => {

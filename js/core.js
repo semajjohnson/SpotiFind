@@ -321,7 +321,7 @@ const TAG_ALIASES = {
   'rnb': 'r&b',
   'r and b': 'r&b',
   'rhythm and blues': 'r&b',
-  'contemporary r&b': 'r&b',
+  'contemporary rnb': 'contemporary r&b',
   'alternative rock': 'alt rock',
   'alternative': 'alternative',
   'electronica': 'electronic',
@@ -334,6 +334,14 @@ const TAG_ALIASES = {
   'alt rnb': 'alt r&b',
   'alt-r&b': 'alt r&b',
 };
+
+// Umbrella genres. An artist's more specific tags ("alt r&b", "bedroom pop")
+// describe them better, so these only count when nothing specific fits.
+const BROAD_GENRES = new Set([
+  'pop', 'rock', 'hip-hop', 'rap', 'r&b', 'soul', 'electronic', 'dance', 'indie', 'alternative',
+  'jazz', 'folk', 'metal', 'country', 'punk', 'blues', 'funk', 'classical', 'latin', 'reggae',
+  'singer-songwriter', 'acoustic', 'chill', 'chillout', 'experimental', 'instrumental', 'urban',
+]);
 
 const TITLE_SPECIAL = { 'alt r&b': 'Alt R&B', 'r&b': 'R&B', 'hip-hop': 'Hip-Hop', 'edm': 'EDM', 'uk garage': 'UK Garage', 'k-pop': 'K-Pop', 'j-pop': 'J-Pop', 'lo-fi': 'Lo-Fi', 'neo-soul': 'Neo-Soul' };
 
@@ -351,36 +359,83 @@ export function titleTag(t) {
 
 /**
  * Genre shares across the user's top artists.
- * artists: ["A", "B", ...] in rank order; tagsByArtist: { A: ["indie", ...] }
- * Each artist contributes its first `perArtist` usable tags, weighted by rank.
- * Returns at most `maxSlices` genres plus "Other" (the chart caps colours at 6).
+ * artists: ["A", "B", ...] in rank order.
+ * tagsByArtist: { A: [{ name, count }] } from Last.fm artist.getTopTags (count 0-100,
+ *   relative to the artist's top tag), or { A: ["indie", ...] } best first.
+ *
+ * 1. Each artist keeps up to `perArtist` specific tags (plus broad ones as a fallback).
+ * 2. Tags are scored across all artists; the top `maxSlices` become the slices.
+ *    Broad tags score at `broadWeight` when the artist also has specific tags.
+ * 3. Each artist's weight is then split only among its tags that made the chart,
+ *    specific ones first. An artist lands in "Other" only if none of its tags did.
  */
-export function aggregateGenres(artists, tagsByArtist, { perArtist = 3, maxSlices = 6 } = {}) {
-  const totals = new Map();
+export function aggregateGenres(
+  artists,
+  tagsByArtist,
+  { perArtist = 3, maxSlices = 6, minCount = 10, broadWeight = 0.4 } = {},
+) {
+  const people = [];
   artists.forEach((artist, i) => {
-    const rankWeight = 1 - i / (artists.length * 2);
-    const own = normName(artist);
-    const tags = [];
-    for (const raw of (tagsByArtist && tagsByArtist[artist]) || []) {
-      const t = canonicalTag(raw);
-      if (!t || tags.includes(t) || normName(t) === own) continue;
-      tags.push(t);
-      if (tags.length === perArtist) break;
-    }
-    tags.forEach((t, j) => {
-      // The first tag is the most representative.
-      const w = rankWeight * (1 - j * 0.25);
-      totals.set(t, (totals.get(t) || 0) + w);
-    });
+    const tags = artistTags(artist, tagsByArtist && tagsByArtist[artist], perArtist, minCount);
+    if (tags.specific.length || tags.broad.length) people.push({ weight: 1 - i / (artists.length * 2), ...tags });
   });
+  if (!people.length) return [];
 
-  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const sum = ranked.reduce((s, [, v]) => s + v, 0);
-  if (!sum) return [];
-  const head = ranked.slice(0, maxSlices).map(([t, v]) => ({ label: titleTag(t), value: v }));
-  const rest = ranked.slice(maxSlices).reduce((s, [, v]) => s + v, 0);
-  if (rest > 0) head.push({ label: 'Other', value: rest, other: true });
-  return withPercents(head, sum);
+  // Pick the slices.
+  const scores = new Map();
+  const add = (t, w) => scores.set(t.tag, (scores.get(t.tag) || 0) + w);
+  for (const p of people) {
+    for (const t of p.specific) add(t, p.weight * t.w);
+    const bw = p.specific.length ? broadWeight : 1;
+    for (const t of p.broad) add(t, p.weight * t.w * bw);
+  }
+  const chosen = new Set(
+    [...scores.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, maxSlices)
+      .map(([t]) => t),
+  );
+
+  // Give each artist's weight to the slices it fits, specific tags first.
+  const totals = new Map();
+  let other = 0;
+  for (const p of people) {
+    let fits = p.specific.filter((t) => chosen.has(t.tag));
+    if (!fits.length) fits = p.broad.filter((t) => chosen.has(t.tag));
+    if (!fits.length) {
+      other += p.weight;
+      continue;
+    }
+    const sumW = fits.reduce((s, t) => s + t.w, 0);
+    for (const t of fits) totals.set(t.tag, (totals.get(t.tag) || 0) + (p.weight * t.w) / sumW);
+  }
+
+  const head = [...totals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([t, v]) => ({ label: titleTag(t), value: v }));
+  if (other > 0) head.push({ label: 'Other', value: other, other: true });
+  return withPercents(head, people.reduce((s, p) => s + p.weight, 0));
+}
+
+// One artist's usable tags, split into specific and broad, each with a 0-1 strength.
+function artistTags(artist, raw, perArtist, minCount) {
+  const own = normName(artist);
+  const seen = new Set();
+  const specific = [];
+  const broad = [];
+  for (const entry of raw || []) {
+    const hasCount = entry && typeof entry === 'object';
+    const name = hasCount ? entry.name : entry;
+    // With counts, drop weak tags; without them, trust the order.
+    if (hasCount && (Number(entry.count) || 0) < minCount) continue;
+    const tag = canonicalTag(name);
+    if (!tag || seen.has(tag) || normName(tag) === own) continue;
+    const w = hasCount ? Math.min(100, Number(entry.count)) / 100 : Math.max(0.25, 1 - seen.size * 0.25);
+    seen.add(tag);
+    const list = BROAD_GENRES.has(tag) ? broad : specific;
+    if (list.length < perArtist) list.push({ tag, w });
+  }
+  return { specific, broad };
 }
 
 // Percentages that are whole numbers and add up to exactly 100.

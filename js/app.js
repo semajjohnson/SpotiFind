@@ -431,11 +431,16 @@ async function renderCollage() {
 async function renderGenres(profile, current) {
   setStatus('genres-status', 'Reading genres…');
   const names = profile.artists.slice(0, Math.max(MAX_SEEDS, 15)).map((a) => a.name);
-  const info = await api.info(names);
+  // Full tag lists (with strengths) give more specific genres. If that lookup
+  // fails, fall back to the 5 tags that come with each artist's info.
+  const [info, topTags] = await Promise.all([api.info(names), api.tags(names).catch(() => ({}))]);
   if (!current()) return;
   profile.info = info;
   const tags = {};
-  for (const n of names) tags[n] = (info[n] && info[n].tags) || [];
+  for (const n of names) {
+    const full = topTags[n];
+    tags[n] = full && full.length ? full : (info[n] && info[n].tags) || [];
+  }
   const slices = aggregateGenres(names, tags);
   if (!slices.length) {
     setStatus('genres-status', "Last.fm doesn't have genre tags for these artists yet.");
