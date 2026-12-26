@@ -368,11 +368,13 @@ export function titleTag(t) {
  *    Broad tags score at `broadWeight` when the artist also has specific tags.
  * 3. Each artist's weight is then split only among its tags that made the chart,
  *    specific ones first. An artist lands in "Other" only if none of its tags did.
+ * 4. Nearly empty slices are swapped for unused tags while that shrinks "Other".
+ * Last.fm scores specific tags low (Neo-Soul is often under 10), so `minCount` is small.
  */
 export function aggregateGenres(
   artists,
   tagsByArtist,
-  { perArtist = 3, maxSlices = 6, minCount = 10, broadWeight = 0.4 } = {},
+  { perArtist = 3, maxSlices = 6, minCount = 3, broadWeight = 0.4 } = {},
 ) {
   const people = [];
   artists.forEach((artist, i) => {
@@ -389,14 +391,38 @@ export function aggregateGenres(
     const bw = p.specific.length ? broadWeight : 1;
     for (const t of p.broad) add(t, p.weight * t.w * bw);
   }
-  const chosen = new Set(
-    [...scores.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, maxSlices)
-      .map(([t]) => t),
-  );
+  const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+  let chosen = new Set(ranked.slice(0, maxSlices));
+  let { totals, other } = assignToSlices(people, chosen);
 
-  // Give each artist's weight to the slices it fits, specific tags first.
+  // A slice can end up nearly empty (its artists all had a better-fitting specific
+  // tag) while other artists sit in "Other". Swap the smallest slice for an unused
+  // tag whenever that shrinks "Other".
+  for (let round = 0; round < maxSlices && other > 0; round++) {
+    const smallest = [...chosen].sort((a, b) => (totals.get(a) || 0) - (totals.get(b) || 0))[0];
+    let best = null;
+    for (const t of ranked) {
+      if (chosen.has(t)) continue;
+      const trial = new Set(chosen);
+      trial.delete(smallest);
+      trial.add(t);
+      const result = assignToSlices(people, trial);
+      if (result.other < (best ? best.result.other : other) - 1e-9) best = { trial, result };
+    }
+    if (!best) break;
+    chosen = best.trial;
+    ({ totals, other } = best.result);
+  }
+
+  const head = [...totals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([t, v]) => ({ label: titleTag(t), value: v }));
+  if (other > 0) head.push({ label: 'Other', value: other, other: true });
+  return withPercents(head, people.reduce((s, p) => s + p.weight, 0));
+}
+
+// Give each artist's weight to the slices it fits, specific tags first.
+function assignToSlices(people, chosen) {
   const totals = new Map();
   let other = 0;
   for (const p of people) {
@@ -409,12 +435,7 @@ export function aggregateGenres(
     const sumW = fits.reduce((s, t) => s + t.w, 0);
     for (const t of fits) totals.set(t.tag, (totals.get(t.tag) || 0) + (p.weight * t.w) / sumW);
   }
-
-  const head = [...totals.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([t, v]) => ({ label: titleTag(t), value: v }));
-  if (other > 0) head.push({ label: 'Other', value: other, other: true });
-  return withPercents(head, people.reduce((s, p) => s + p.weight, 0));
+  return { totals, other };
 }
 
 // One artist's usable tags, split into specific and broad, each with a 0-1 strength.

@@ -227,25 +227,37 @@ test('aggregateGenres prefers specific tags over umbrella genres', () => {
   assert.ok(!labels.includes('Other'));
 });
 
-test('aggregateGenres drops weak tags (count under 10)', () => {
-  const g = aggregateGenres(['A'], { A: tt(['shoegaze', 100], ['dream pop', 50], ['vaporwave', 4]) });
+test('aggregateGenres drops weak tags (count under 3) but keeps low specific ones', () => {
+  const g = aggregateGenres(['A'], { A: tt(['shoegaze', 100], ['dream pop', 5], ['vaporwave', 2]) });
   assert.deepEqual(g.map((x) => x.label), ['Shoegaze', 'Dream Pop']);
 });
 
 test('aggregateGenres: an artist only lands in Other if none of its tags made the chart', () => {
   const tags = {
     A: tt(['bedroom pop', 100], ['indie', 90]),
-    B: tt(['bedroom pop', 100], ['lo-fi', 70], ['indie', 80]),
+    B: tt(['bedroom pop', 100], ['indie', 80]),
     C: tt(['indie', 100], ['math rock', 30]), // math rock misses the chart -> falls back to Indie
-    D: tt(['polka', 50]), // fits nothing
+    E: tt(['lo-fi', 100]),
+    D: tt(['polka', 50]), // fits nothing, and swapping it in would push E out
   };
-  const g = aggregateGenres(['A', 'B', 'C', 'D'], tags, { maxSlices: 3 });
+  const g = aggregateGenres(['A', 'B', 'C', 'E', 'D'], tags, { maxSlices: 3 });
   const byLabel = Object.fromEntries(g.map((x) => [x.label, x]));
   assert.deepEqual(Object.keys(byLabel).sort(), ['Bedroom Pop', 'Indie', 'Lo-Fi', 'Other']);
-  // Only D (the lowest-ranked artist, weight 0.625 of 3.25 total) is in Other.
-  assert.equal(byLabel.Other.pct, 19);
+  // Only D (the lowest-ranked artist, weight 0.6 of 4.0 total) is in Other.
+  assert.equal(byLabel.Other.pct, 15);
   assert.equal(g[g.length - 1].label, 'Other');
   assert.equal(g.reduce((s, x) => s + x.pct, 0), 100);
+});
+
+test('aggregateGenres swaps a nearly empty slice for a tag that empties Other', () => {
+  const tags = {
+    A: tt(['bedroom pop', 100], ['indie', 90]),
+    B: tt(['bedroom pop', 100], ['lo-fi', 70]), // Lo-Fi only ever gets B, who also fits Bedroom Pop
+    C: tt(['indie', 100], ['math rock', 30]),
+    D: tt(['polka', 50]),
+  };
+  const labels = aggregateGenres(['A', 'B', 'C', 'D'], tags, { maxSlices: 3 }).map((x) => x.label);
+  assert.deepEqual(labels.sort(), ['Bedroom Pop', 'Indie', 'Polka']);
 });
 
 test('aggregateGenres splits an artist between its tags on the chart, not into Other', () => {
