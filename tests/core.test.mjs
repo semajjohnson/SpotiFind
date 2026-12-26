@@ -235,7 +235,7 @@ test('aggregateGenres drops weak tags (count under 3) but keeps low specific one
 test('aggregateGenres: an artist only lands in Other if none of its tags made the chart', () => {
   const tags = {
     A: tt(['bedroom pop', 100], ['indie', 90]),
-    B: tt(['bedroom pop', 100], ['indie', 80]),
+    B: tt(['bedroom pop', 100], ['indie', 80], ['lo-fi', 40]),
     C: tt(['indie', 100], ['math rock', 30]), // math rock misses the chart -> falls back to Indie
     E: tt(['lo-fi', 100]),
     D: tt(['polka', 50]), // fits nothing, and swapping it in would push E out
@@ -258,6 +258,50 @@ test('aggregateGenres swaps a nearly empty slice for a tag that empties Other', 
   };
   const labels = aggregateGenres(['A', 'B', 'C', 'D'], tags, { maxSlices: 3 }).map((x) => x.label);
   assert.deepEqual(labels.sort(), ['Bedroom Pop', 'Indie', 'Polka']);
+});
+
+test('aggregateGenres picks specific slices even when umbrella tags score ~100 everywhere', () => {
+  // Shaped like real Last.fm data: every artist is "hip-hop"/"jazz" at ~100,
+  // specific tags are weaker but shared.
+  const tags = {
+    A: tt(['rap', 100], ['Hip-Hop', 94], ['abstract hip hop', 50], ['jazz rap', 21]),
+    B: tt(['Hip-Hop', 100], ['instrumental hip-hop', 77], ['underground hip-hop', 35]),
+    C: tt(['hip hop', 100], ['rap', 100], ['abstract hip-hop', 15]),
+    D: tt(['Hip-Hop', 100], ['rap', 57], ['underground hip-hop', 35]),
+    E: tt(['jazz', 100], ['jazz fusion', 36], ['funk', 18]),
+    F: tt(['jazz', 100], ['Fusion', 4]),
+  };
+  const labels = aggregateGenres(['A', 'B', 'C', 'D', 'E', 'F'], tags).map((x) => x.label);
+  assert.ok(labels.includes('Abstract Hip-Hop'), 'variants "abstract hip hop" + "abstract hip-hop" merge');
+  assert.ok(labels.includes('Underground Hip-Hop'));
+  assert.ok(labels.includes('Jazz Fusion'), '"Fusion" counts as jazz fusion');
+  assert.ok(!labels.includes('Rap'), 'rap folds into Hip-Hop');
+  assert.ok(!labels.includes('Other'));
+});
+
+test('aggregateGenres: a specific tag on just one artist is not a slice (5+ artists)', () => {
+  const tags = {
+    A: tt(['indie', 100], ['dream pop', 60]),
+    B: tt(['indie', 100], ['dream pop', 40]),
+    C: tt(['indie', 100], ['dream pop', 30]),
+    D: tt(['indie', 100], ['shoegaze', 50]),
+    E: tt(['indie', 100], ['free jazz', 100]), // one artist only
+  };
+  const labels = aggregateGenres(['A', 'B', 'C', 'D', 'E'], tags).map((x) => x.label);
+  assert.ok(!labels.includes('Free Jazz'));
+  assert.ok(!labels.includes('Shoegaze'));
+  assert.ok(labels.includes('Dream Pop'));
+});
+
+test('canonicalTag drops labels, instruments and tool tags; merges spelling inside tags', () => {
+  assert.equal(canonicalTag('OFWGKTA'), null);
+  assert.equal(canonicalTag('Stones throw'), null);
+  assert.equal(canonicalTag('piano'), null);
+  assert.equal(canonicalTag('funk_add_to_lidarr_batch_8'), null);
+  assert.equal(canonicalTag('abstract hip hop'), 'abstract hip-hop');
+  assert.equal(canonicalTag('Conscious Hip Hop'), 'conscious hip-hop');
+  assert.equal(canonicalTag('contemporary rnb'), 'contemporary r&b');
+  assert.equal(canonicalTag('rap'), 'hip-hop');
 });
 
 test('aggregateGenres splits an artist between its tags on the chart, not into Other', () => {

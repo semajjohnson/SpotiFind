@@ -313,11 +313,18 @@ const TAG_BLOCKLIST = new Set([
   'chinese', 'taiwanese', 'norwegian', 'danish', 'finnish', 'polish', 'russian', 'turkish', 'portuguese',
   'icelandic', 'kiwi', 'aussie', 'texas', 'brooklyn', 'detroit', 'houston', 'memphis', 'seattle',
   'philadelphia', 'bay area', 'manchester', 'paris', 'berlin', 'tokyo', 'seoul', 'lagos',
+  'east coast', 'west coast', 'dc', 'washington', 'united states',
+  // Labels and collectives, not genres.
+  'ofwgkta', 'odd future', 'stones throw', 'brainfeeder', 'soulection', 'dreamville', 'tde',
+  'top dawg entertainment', 'griselda', 'the flourishing zoo', 'awful records', 'dirty hit',
+  // Instruments and voices.
+  'piano', 'saxophone', 'soprano sax', 'guitar', 'keyboard', 'vocal', 'beats', 'try',
 ]);
 
 const TAG_ALIASES = {
   'hip hop': 'hip-hop',
   'hiphop': 'hip-hop',
+  'rap': 'hip-hop', // the same umbrella on Last.fm; two slices for it wastes one
   'rnb': 'r&b',
   'r and b': 'r&b',
   'rhythm and blues': 'r&b',
@@ -333,12 +340,13 @@ const TAG_ALIASES = {
   'alternative r&b': 'alt r&b',
   'alt rnb': 'alt r&b',
   'alt-r&b': 'alt r&b',
+  'fusion': 'jazz fusion',
 };
 
 // Umbrella genres. An artist's more specific tags ("alt r&b", "bedroom pop")
 // describe them better, so these only count when nothing specific fits.
 const BROAD_GENRES = new Set([
-  'pop', 'rock', 'hip-hop', 'rap', 'r&b', 'soul', 'electronic', 'dance', 'indie', 'alternative',
+  'pop', 'rock', 'hip-hop', 'r&b', 'soul', 'electronic', 'dance', 'indie', 'alternative',
   'jazz', 'folk', 'metal', 'country', 'punk', 'blues', 'funk', 'classical', 'latin', 'reggae',
   'singer-songwriter', 'acoustic', 'chill', 'chillout', 'experimental', 'instrumental', 'urban',
 ]);
@@ -349,7 +357,14 @@ export function canonicalTag(tag) {
   const t = String(tag || '').toLowerCase().replace(/\s+/g, ' ').trim();
   if (!t || t.length > 30 || TAG_BLOCKLIST.has(t)) return null;
   if (/^\d{2,4}s?$/.test(t)) return null; // decades and years
-  return TAG_ALIASES[t] || t;
+  if (t.includes('_')) return null; // tool tags like "funk_add_to_lidarr_batch_8"
+  if (TAG_ALIASES[t]) return TAG_ALIASES[t];
+  // Spelling variants inside longer tags: "abstract hip hop" = "abstract hip-hop".
+  return t
+    .replace(/\bhip hop\b/g, 'hip-hop')
+    .replace(/\brnb\b/g, 'r&b')
+    .replace(/\bneo soul\b/g, 'neo-soul')
+    .replace(/\blo fi\b/g, 'lo-fi');
 }
 
 export function titleTag(t) {
@@ -363,18 +378,21 @@ export function titleTag(t) {
  * tagsByArtist: { A: [{ name, count }] } from Last.fm artist.getTopTags (count 0-100,
  *   relative to the artist's top tag), or { A: ["indie", ...] } best first.
  *
- * 1. Each artist keeps up to `perArtist` specific tags (plus broad ones as a fallback).
- * 2. Tags are scored across all artists; the top `maxSlices` become the slices.
- *    Broad tags score at `broadWeight` when the artist also has specific tags.
- * 3. Each artist's weight is then split only among its tags that made the chart,
- *    specific ones first. An artist lands in "Other" only if none of its tags did.
- * 4. Nearly empty slices are swapped for unused tags while that shrinks "Other".
- * Last.fm scores specific tags low (Neo-Soul is often under 10), so `minCount` is small.
+ * Last.fm gives umbrella tags ("hip-hop", "jazz") a score near 100 on almost every
+ * artist and specific ones ("abstract hip-hop") 5-50, so raw scores always pick the
+ * umbrellas. Instead, slices are picked one at a time by what they add:
+ *   - coverage: an artist on a specific slice counts 1, on a broad one `broadWeight`,
+ *     in "Other" 0 (so "Other" stays small and specific beats broad);
+ *   - plus how strongly the chosen tags describe the artists (so widely shared
+ *     tags like Neo-Soul still win over one-offs).
+ * A specific tag needs 2+ artists to become a slice. Then each artist's weight is
+ * split among its slices (specific first), and slices are swapped while that
+ * shrinks "Other" (a broad tag only ever replaces a broad slice).
  */
 export function aggregateGenres(
   artists,
   tagsByArtist,
-  { perArtist = 3, maxSlices = 6, minCount = 3, broadWeight = 0.4 } = {},
+  { perArtist = 3, maxSlices = 6, minCount = 3, broadWeight = 0.5 } = {},
 ) {
   const people = [];
   artists.forEach((artist, i) => {
@@ -383,34 +401,57 @@ export function aggregateGenres(
   });
   if (!people.length) return [];
 
-  // Pick the slices.
-  const scores = new Map();
-  const add = (t, w) => scores.set(t.tag, (scores.get(t.tag) || 0) + w);
-  for (const p of people) {
-    for (const t of p.specific) add(t, p.weight * t.w);
-    const bw = p.specific.length ? broadWeight : 1;
-    for (const t of p.broad) add(t, p.weight * t.w * bw);
-  }
-  const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
-  let chosen = new Set(ranked.slice(0, maxSlices));
-  let { totals, other } = assignToSlices(people, chosen);
+  const support = new Map();
+  for (const p of people) for (const t of [...p.specific, ...p.broad]) support.set(t.tag, (support.get(t.tag) || 0) + 1);
+  const eligible = (t) => BROAD_GENRES.has(t) || people.length < 5 || support.get(t) >= 2;
+  const candidates = [...support.keys()].filter(eligible).sort();
 
-  // A slice can end up nearly empty (its artists all had a better-fitting specific
-  // tag) while other artists sit in "Other". Swap the smallest slice for an unused
-  // tag whenever that shrinks "Other".
-  for (let round = 0; round < maxSlices && other > 0; round++) {
-    const smallest = [...chosen].sort((a, b) => (totals.get(a) || 0) - (totals.get(b) || 0))[0];
+  const value = (chosen) => {
+    let v = 0;
+    for (const p of people) {
+      const specific = p.specific.filter((t) => chosen.has(t.tag));
+      const broad = p.broad.filter((t) => chosen.has(t.tag));
+      v += p.weight * (specific.length ? 1 : broad.length ? broadWeight : 0);
+      for (const t of specific) v += p.weight * t.w;
+      for (const t of broad) v += p.weight * t.w * broadWeight;
+    }
+    return v;
+  };
+
+  const chosen = new Set();
+  let current = 0;
+  while (chosen.size < maxSlices) {
     let best = null;
-    for (const t of ranked) {
+    for (const t of candidates) {
       if (chosen.has(t)) continue;
-      const trial = new Set(chosen);
-      trial.delete(smallest);
-      trial.add(t);
-      const result = assignToSlices(people, trial);
-      if (result.other < (best ? best.result.other : other) - 1e-9) best = { trial, result };
+      chosen.add(t);
+      const v = value(chosen);
+      chosen.delete(t);
+      if (!best || v > best.v + 1e-9) best = { t, v };
+    }
+    if (!best || best.v <= current + 1e-9) break;
+    chosen.add(best.t);
+    current = best.v;
+  }
+
+  // Swaps that shrink "Other": replace any slice with an unused tag. A broad tag
+  // may only replace a broad slice, so swaps never trade specific for generic.
+  let { totals, other } = assignToSlices(people, chosen);
+  for (let round = 0; round < maxSlices && other > 0; round++) {
+    let best = null;
+    for (const out of chosen) {
+      for (const t of candidates) {
+        if (chosen.has(t) || (BROAD_GENRES.has(t) && !BROAD_GENRES.has(out))) continue;
+        const trial = new Set(chosen);
+        trial.delete(out);
+        trial.add(t);
+        const result = assignToSlices(people, trial);
+        if (result.other < (best ? best.result.other : other) - 1e-9) best = { out, t, result };
+      }
     }
     if (!best) break;
-    chosen = best.trial;
+    chosen.delete(best.out);
+    chosen.add(best.t);
     ({ totals, other } = best.result);
   }
 
