@@ -63,6 +63,30 @@ function ellipsize(ctx, text, maxWidth) {
   return s.slice(0, lo).trimEnd() + '…';
 }
 
+/** Largest font size from `max` down to `min` at which `text` fits; returns the size. */
+function fitFont(ctx, text, maxWidth, weight, max, min) {
+  for (let size = max; size > min; size -= 2) {
+    ctx.font = `${weight} ${size}px ${SANS}`;
+    if (ctx.measureText(text).width <= maxWidth) return size;
+  }
+  ctx.font = `${weight} ${min}px ${SANS}`;
+  return min;
+}
+
+/** Split a multi-word label into two lines of similar length. */
+function splitInTwo(text) {
+  const words = String(text).split(' ');
+  if (words.length < 2) return null;
+  let best = null;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' ');
+    const b = words.slice(i).join(' ');
+    const diff = Math.abs(a.length - b.length);
+    if (!best || diff < best.diff) best = { lines: [a, b], diff };
+  }
+  return best.lines;
+}
+
 // Center-crop an image into a square cell.
 function drawCover(ctx, img, x, y, size) {
   const s = Math.min(img.naturalWidth, img.naturalHeight);
@@ -199,32 +223,51 @@ export async function drawGenreChart(canvas, slices, { subtitle = '' } = {}) {
     ctx.font = `600 28px ${SANS}`;
     ctx.fillText('TOP GENRE', cx, cy - 34);
     ctx.fillStyle = INK;
+    // Long specific genres ("Underground Hip-Hop") wrap onto two lines rather than
+    // being cut off.
+    const maxW = rIn * 1.7;
     ctx.font = `800 46px ${SANS}`;
-    ctx.fillText(ellipsize(ctx, lead.label, rIn * 1.7), cx, cy + 26);
+    const lines = ctx.measureText(lead.label).width > maxW ? splitInTwo(lead.label) : null;
+    if (lines) {
+      const size = Math.min(...lines.map((l) => fitFont(ctx, l, maxW, 800, 42, 28)));
+      ctx.font = `800 ${size}px ${SANS}`;
+      ctx.fillText(ellipsize(ctx, lines[0], maxW), cx, cy + 14);
+      ctx.fillText(ellipsize(ctx, lines[1], maxW), cx, cy + 14 + size * 1.1);
+    } else {
+      fitFont(ctx, lead.label, maxW, 800, 46, 30);
+      ctx.fillText(ellipsize(ctx, lead.label, maxW), cx, cy + 26);
+    }
   }
 
-  // Legend: two columns under the donut.
+  // Legend: two columns across the full width. Specific genre names run long, so
+  // the names shrink (32px down to 24px) before any is cut off.
   ctx.textAlign = 'left';
   const top = cy + rOut + 90;
-  const colW = 420;
-  const left = (W - colW * 2) / 2 + 20;
+  const margin = 56;
+  const gutter = 56; // space between the two columns
+  const colW = (W - margin * 2 - gutter) / 2;
   const rowH = 64;
+  const pctW = 78; // room for "100%"
+  const labelW = colW - 46 - pctW - 36;
+  // One size for every name, so the legend doesn't mix type sizes.
+  const labelSize = Math.min(...slices.map((s) => fitFont(ctx, s.label, labelW, 600, 32, 24)));
   const perCol = Math.ceil(slices.length / 2);
   slices.forEach((s, i) => {
     const col = Math.floor(i / perCol);
     const row = i % perCol;
-    const x = left + col * colW;
+    const x = margin + col * (colW + gutter);
     const y = top + row * rowH;
     ctx.fillStyle = colorOf(s, i);
     roundRect(ctx, x, y - 26, 30, 30, 6);
     ctx.fill();
     ctx.fillStyle = INK;
-    ctx.font = `600 32px ${SANS}`;
-    const pctText = `${s.pct}%`;
-    ctx.fillText(ellipsize(ctx, s.label, colW - 160), x + 46, y);
+    ctx.font = `600 ${labelSize}px ${SANS}`;
+    ctx.fillText(ellipsize(ctx, s.label, labelW), x + 46, y);
     ctx.fillStyle = INK_2;
     ctx.font = `500 32px ${SANS}`;
-    ctx.fillText(pctText, x + colW - 90, y);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${s.pct}%`, x + colW, y);
+    ctx.textAlign = 'left';
   });
 
   ctx.textAlign = 'center';
