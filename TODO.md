@@ -7,7 +7,7 @@ _Last updated: 2026-12-18_
 - [ ] **Redesign to fit my style.** The current look is a placeholder dark theme. Decide on a direction (references, moodboard) before restyling.
 - [ ] **Cooler pie chart.** Current: a donut with 6 genres + "Other" ([js/canvas.js](js/canvas.js) `drawGenreChart`).
 - [ ] **Better coloring.** Current accent colors are `--accent: #b9a3ff` and `--accent-strong: #7c3aed` in [styles.css](styles.css). The chart colors are a separate set in `GENRE_COLORS` ([js/canvas.js](js/canvas.js)).
-- [x] **New website icon.** Now a purple forte symbol on black, [favicon.svg](favicon.svg).
+- [x] **New website icon.** Now a purple forte symbol on white, [favicon.svg](favicon.svg).
 - [ ] **Rewrite the website wording.** Hero headline, subtitle, form labels, help text and footer are all in [index.html](index.html). Status and error messages are in [js/app.js](js/app.js).
 
 ## Bugs
