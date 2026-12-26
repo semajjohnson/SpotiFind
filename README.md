@@ -10,15 +10,25 @@ Live site: https://semajjohnson.github.io/SpotiFind/
 | What you see | Where the data comes from |
 |---|---|
 | Top artists, top albums | Last.fm (`user.getTopArtists`, `user.getTopAlbums`), or Spotify for invited accounts |
-| Genre chart | Last.fm artist tags (`artist.getTopTags`, specific genres first) |
+| Genre chart | Last.fm artist tags (`artist.getTopTags`), specific genres first |
 | Up-and-coming playlist | Last.fm similar artists, filtered by Last.fm **listener counts**, then each artist's top track |
 | Artist photos, song previews, covers | Deezer's public API |
 | Collage and chart images | Drawn in the browser on a canvas (1080×1080 and 1080×1350, Instagram sizes) |
 
-Playlist picks: take your top 10 artists → collect ~40 similar artists each → drop anyone you already
-listen to → score by how strongly (and how many of) your artists point to them → keep artists
-under the chosen listener ceiling (Underground < 50K, Rising < 150K, Emerging < 400K; at least
-1K so it isn't noise) → one top song per artist. If too few qualify, it widens one tier and says so.
+Playlist picks: take your top 10 artists → collect up to 100 similar artists each → drop anyone you
+already listen to and "A & B" collaborations → score by how strongly (and how many of) your artists
+point to them → keep artists under the chosen listener ceiling (Underground < 50K, Rising < 150K,
+Emerging < 400K; at least 1K so it isn't noise) → one top song per artist. If too few qualify, it
+looks up artists similar to the small ones it found (a second hop), and if that still isn't enough
+it widens one tier and says so.
+
+Genre chart: Last.fm scores umbrella tags like "hip-hop" near 100 on almost every artist and
+specific ones like "abstract hip-hop" much lower, so ranking by score would always show the
+umbrellas. Instead the chart picks six slices by how many of your top 15 artists they cover,
+counting a specific slice fully and a broad one half. A specific tag needs at least two of your
+artists to become a slice. Each artist then counts toward its specific slices first, so "Other"
+only holds artists that fit none of the six. Junk tags (places, "seen live", label names,
+instruments) are dropped, and spelling variants are merged.
 
 ### Why Last.fm instead of "Log in with Spotify"
 
@@ -48,9 +58,10 @@ legacy/          the original 2025 Python scripts (spotipy + matplotlib)
 ## Abuse and rate-limit controls
 
 - The Last.fm key lives only in the Worker (`wrangler secret`), never in the site.
-- Per-visitor limit: 60 API calls/min (one full run is about 15 to 20). Images: 150/min.
+- Per-visitor limit: 120 API calls/min (one full run is about 20 to 40). Images: 150/min.
 - Site-wide ceiling: 1,500 API calls/min per Cloudflare location, so a spike can't exhaust Last.fm.
-- D1 cache: profiles 1 hour, listener counts and tracks 3 days, similar artists and photos 7 days.
+- D1 cache: profiles 1 hour, listener counts and top tracks 3 days, similar artists, genre tags
+  and photos 7 days, song preview links 20 minutes (Deezer's links expire).
   Repeat visitors and shared artists cost nothing upstream. A daily cron deletes expired rows.
 - CORS only allows `https://semajjohnson.github.io` (plus localhost for development).
 - Inputs are validated (username format, at most 10 names per call, 120 characters per name), and
@@ -74,8 +85,8 @@ npx wrangler login
 npm run db:create
 ```
 
-`db:create` prints a `database_id`. Paste it into `worker/wrangler.toml` in place of
-`REPLACE_WITH_DATABASE_ID`, then:
+`db:create` prints a `database_id`. Paste it over the existing `database_id` in
+`worker/wrangler.toml` (that one belongs to the live site's database), then:
 
 ```bash
 npm run db:init
@@ -91,7 +102,8 @@ If the Worker URL differs, update `PROD_API` in `js/api.js`.
 ### 2. Turn on GitHub Pages
 
 Repo **Settings → Pages → Source: GitHub Actions**. Every push to `main` deploys only the
-site files (`index.html`, `styles.css`, `favicon.svg`, `js/`).
+site files (`index.html`, `styles.css`, `favicon.svg`, `og-image.png`, `js/`). The Worker is not
+deployed by this; after changing `worker/`, run `npm run deploy` in `worker/`.
 
 ### 3. (Optional) Spotify for invited friends
 
