@@ -50,6 +50,19 @@ async function batched(path, names) {
   return merged;
 }
 
+/** Send artist + track pairs 10 at a time; merge the { results } maps. */
+async function pairBatched(path, pairs) {
+  const merged = {};
+  const clean = pairs.map((p) => ({ artist: tidy(p.artist), track: tidy(p.track) })).filter((p) => p.artist && p.track);
+  for (const group of chunk(clean, 10)) {
+    const params = [];
+    for (const p of group) params.push(['artist', p.artist], ['track', p.track]);
+    const { results } = await get(path, params);
+    Object.assign(merged, results);
+  }
+  return merged;
+}
+
 export const api = {
   top: (user, type, period, limit = 20) =>
     get('/top', [
@@ -65,17 +78,9 @@ export const api = {
   deezerArtists: (names) => batched('/deezer/artists', names),
 
   /** pairs: [{ artist, track }] -> { "artist\u001ftrack": {...} | null } */
-  async deezerTracks(pairs) {
-    const merged = {};
-    const clean = pairs.map((p) => ({ artist: tidy(p.artist), track: tidy(p.track) })).filter((p) => p.artist && p.track);
-    for (const group of chunk(clean, 10)) {
-      const params = [];
-      for (const p of group) params.push(['artist', p.artist], ['track', p.track]);
-      const { results } = await get('/deezer/tracks', params);
-      Object.assign(merged, results);
-    }
-    return merged;
-  },
+  deezerTracks: (pairs) => pairBatched('/deezer/tracks', pairs),
+  /** Same keys -> { url } of the Apple Music track, or null. */
+  appleTracks: (pairs) => pairBatched('/apple/tracks', pairs),
 };
 
 export function trackKey(artist, track) {

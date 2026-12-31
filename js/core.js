@@ -534,6 +534,11 @@ export function spotifySearchUrl(artist, track) {
   return 'https://open.spotify.com/search/' + encodeURIComponent(`${track} ${artist}`.trim());
 }
 
+/** Fallback when Apple's search API has no exact match: Apple Music's own search page. */
+export function appleMusicSearchUrl(artist, track) {
+  return 'https://music.apple.com/us/search?term=' + encodeURIComponent(`${track} ${artist}`.trim());
+}
+
 export function trackListText(playlist, title) {
   const lines = playlist.map((p, i) => `${i + 1}. ${p.track} by ${p.artist}`);
   return (title ? `${title}\n\n` : '') + lines.join('\n');

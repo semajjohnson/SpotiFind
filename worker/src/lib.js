@@ -171,6 +171,30 @@ export function shapeDeezerTrack(body, artist, track) {
   };
 }
 
+/**
+ * iTunes Search API (entity=song) -> { url } of the matching Apple Music track, or null.
+ * Same artist (loosely) is required; a matching title is preferred.
+ */
+export function shapeAppleTrack(body, artist, track) {
+  const list = asArray(body && body.results).filter((t) => t && t.kind === 'song' && appleUrlOk(t.trackViewUrl));
+  const hit =
+    list.find((t) => loose(t.artistName) === loose(artist) && loose(t.trackName).startsWith(loose(track).slice(0, 12))) ||
+    list.find((t) => loose(t.artistName) === loose(artist) && loose(track).startsWith(loose(t.trackName).slice(0, 12)));
+  if (!hit) return null;
+  const url = new URL(hit.trackViewUrl);
+  url.searchParams.delete('uo'); // Apple's tracking parameter
+  return { url: url.toString() };
+}
+
+function appleUrlOk(u) {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' && url.hostname === 'music.apple.com';
+  } catch {
+    return false;
+  }
+}
+
 /** Strip characters that would break Deezer's advanced search syntax. */
 export function deezerQueryPart(s) {
   return String(s || '').replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim();

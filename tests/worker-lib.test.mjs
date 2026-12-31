@@ -10,6 +10,7 @@ import {
   shapeTop,
   shapeInfo,
   shapeTopTags,
+  shapeAppleTrack,
   shapeSimilar,
   shapeTopTracks,
   shapeDeezerArtist,
@@ -85,6 +86,18 @@ test('worker: shapeTopTags keeps names + counts, drops empty ones', () => {
   assert.deepEqual(shapeTopTags({ toptags: { tag: { name: 'solo', count: 100 } } }), [{ name: 'solo', count: 100 }]);
   assert.deepEqual(shapeTopTags({}), []);
   assert.equal(shapeTopTags({ toptags: { tag: Array.from({ length: 40 }, (_, i) => ({ name: `t${i}`, count: 50 })) } }).length, 20);
+});
+
+test('worker: Apple Music match needs the same artist, prefers the title, drops tracking', () => {
+  const song = (artistName, trackName, id) => ({ kind: 'song', artistName, trackName, trackViewUrl: `https://music.apple.com/us/album/x/1?i=${id}&uo=4` });
+  const body = { results: [song('Someone Else', 'Glow', 1), song('Dijon', 'Big Mike’s', 2), song('Dijon', 'Rodeo Clown', 3)] };
+  assert.equal(shapeAppleTrack(body, 'Dijon', 'Rodeo Clown').url, 'https://music.apple.com/us/album/x/1?i=3');
+  assert.equal(shapeAppleTrack(body, 'dijon', 'Rodeo Clown (Live)').url, 'https://music.apple.com/us/album/x/1?i=3', 'title prefix match');
+  assert.equal(shapeAppleTrack(body, 'Dijon', 'Unknown Song'), null, 'no title match -> null, the site shows a search link');
+  assert.equal(shapeAppleTrack(body, 'Nobody', 'Glow'), null, 'wrong artist is never used');
+  const evil = { results: [{ kind: 'song', artistName: 'Dijon', trackName: 'Rodeo Clown', trackViewUrl: 'https://evil.example/x' }] };
+  assert.equal(shapeAppleTrack(evil, 'Dijon', 'Rodeo Clown'), null, 'only music.apple.com links');
+  assert.equal(shapeAppleTrack({}, 'A', 'B'), null);
 });
 
 test('worker: Deezer artist match must be exact (no wrong photos)', () => {

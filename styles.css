@@ -12,6 +12,7 @@
   --accent-strong: #7c3aed; /* primary button fill (white text 5.7:1) */
   --accent-hover: #6d28d9;
   --spotify: #1ed760;
+  --apple: #ff5c75; /* Apple Music red, lightened for contrast on dark */
   --error: #ff8a8a;
   --radius: 16px;
   --radius-sm: 10px;
@@ -96,9 +97,10 @@ a {
 
 .brand-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 16px;
   margin: 0 0 14px;
 }
 
@@ -110,14 +112,24 @@ a {
   color: var(--accent);
 }
 
-.ig {
-  font-weight: 600;
+.follow {
+  margin: 0;
   font-size: 0.95rem;
+  color: var(--ink-2);
+}
+.follow a {
+  font-weight: 600;
   color: var(--accent);
   text-decoration: none;
 }
-.ig:hover {
+.follow a:hover {
   text-decoration: underline;
+}
+
+.feedback {
+  margin: 18px 0 0;
+  font-size: 0.95rem;
+  color: var(--ink-2);
 }
 
 .hero h1 {
@@ -489,7 +501,8 @@ fieldset.tiers {
 .track {
   display: grid;
   grid-template-columns: 22px 56px 1fr;
-  grid-template-areas: 'rank cover text' '. . links';
+  /* Phones: the three link buttons get a full-width row of their own. */
+  grid-template-areas: 'rank cover text' 'links links links';
   gap: 4px 12px;
   align-items: center;
   padding: 12px 0;
@@ -509,12 +522,16 @@ fieldset.tiers {
 }
 .track-links {
   grid-area: links;
+  margin-top: 6px;
 }
 
 @media (min-width: 640px) {
   .track {
     grid-template-columns: 26px 64px 1fr auto;
     grid-template-areas: 'rank cover text links';
+  }
+  .track-links {
+    margin-top: 0;
   }
 }
 
@@ -590,6 +607,7 @@ fieldset.tiers {
 
 .track-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .pill {
@@ -603,6 +621,7 @@ fieldset.tiers {
   text-decoration: none;
   font-size: 0.85rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 .pill:hover {
   border-color: rgba(255, 255, 255, 0.3);
@@ -610,6 +629,10 @@ fieldset.tiers {
 .pill-spotify {
   border-color: rgba(30, 215, 96, 0.5);
   color: var(--spotify);
+}
+.pill-apple {
+  border-color: rgba(255, 92, 117, 0.5);
+  color: var(--apple);
 }
 
 /* ---------- top artists ---------- */

@@ -12,6 +12,7 @@ import {
   canonicalTag,
   albumsFromTracks,
   spotifySearchUrl,
+  appleMusicSearchUrl,
   trackListText,
   isPlaceholderImage,
   interleaveBySeed,
@@ -329,6 +330,7 @@ test('albumsFromTracks ranks albums by how many top tracks they hold', () => {
 
 test('spotify search links and copied track list', () => {
   assert.equal(spotifySearchUrl('A & B', 'Song #1'), 'https://open.spotify.com/search/Song%20%231%20A%20%26%20B');
+  assert.equal(appleMusicSearchUrl('A & B', 'Song #1'), 'https://music.apple.com/us/search?term=Song%20%231%20A%20%26%20B');
   assert.equal(trackListText([{ artist: 'A', track: 'S' }], 'T'), 'T\n\n1. S by A');
 });
 

@@ -18,6 +18,7 @@ import {
   pickArtists,
   scoreCandidates,
   spotifySearchUrl,
+  appleMusicSearchUrl,
   trackListText,
 } from './core.js';
 import { api, trackKey } from './api.js';
@@ -46,6 +47,7 @@ function el(tag, props = {}, ...children) {
 
 // Only follow http(s) links that came back from an API.
 const safeUrl = (u) => (/^https:\/\//.test(String(u || '')) ? u : null);
+const appleUrl = (a) => (a && /^https:\/\/music\.apple\.com\//.test(String(a.url || '')) ? a.url : null);
 
 const state = {
   source: 'lastfm',
@@ -532,15 +534,17 @@ async function discover(profile, opts, current) {
   $('save-spotify').hidden = !spotify.isConnected();
 
   say('Adding previews…');
-  try {
-    const dz = await api.deezerTracks(playlist.map((p) => ({ artist: p.artist, track: p.track })));
-    if (!current()) return;
-    for (const p of playlist) p.deezer = dz[trackKey(p.artist, p.track)] || null;
-    renderPlaylist(playlist);
-    say('');
-  } catch (e) {
-    say('Previews are unavailable right now, but the playlist is ready.');
+  const pairs = playlist.map((p) => ({ artist: p.artist, track: p.track }));
+  // Apple links are a bonus: if that lookup fails, the buttons keep their search links.
+  const [dz, apple] = await Promise.allSettled([api.deezerTracks(pairs), api.appleTracks(pairs)]);
+  if (!current()) return;
+  for (const p of playlist) {
+    const key = trackKey(p.artist, p.track);
+    if (dz.status === 'fulfilled') p.deezer = dz.value[key] || null;
+    if (apple.status === 'fulfilled') p.apple = apple.value[key] || null;
   }
+  renderPlaylist(playlist);
+  say(dz.status === 'fulfilled' ? '' : 'Previews are unavailable right now, but the playlist is ready.');
 }
 
 function renderPlaylist(list) {
@@ -576,6 +580,8 @@ function renderPlaylist(list) {
           'span',
           { className: 'track-links' },
           el('a', { href: spotifySearchUrl(p.artist, p.track), target: '_blank', rel: 'noopener', className: 'pill pill-spotify', 'aria-label': `Open ${p.track} in Spotify` }, 'Spotify'),
+          // Exact track when Apple's search found it, otherwise an Apple Music search.
+          el('a', { href: appleUrl(p.apple) || appleMusicSearchUrl(p.artist, p.track), target: '_blank', rel: 'noopener', className: 'pill pill-apple', 'aria-label': `Open ${p.track} in Apple Music` }, 'Apple Music'),
           safeUrl(p.artistUrl) ? el('a', { href: p.artistUrl, target: '_blank', rel: 'noopener', className: 'pill', 'aria-label': `${p.artist} on Last.fm` }, 'Last.fm') : null
         )
       );

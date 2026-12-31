@@ -1,4 +1,4 @@
-// SpotiFind API: a small Cloudflare Worker in front of Last.fm and Deezer.
+// SpotiFind API: a small Cloudflare Worker in front of Last.fm, Deezer and Apple's song search.
 //
 // Why it exists:
 //   - keeps the Last.fm API key off the public site
@@ -20,6 +20,7 @@ import {
   deezerQueryPart,
   imageHostAllowed,
   isAllowedOrigin,
+  shapeAppleTrack,
   shapeDeezerArtist,
   shapeDeezerTrack,
   shapeInfo,
@@ -32,6 +33,7 @@ import {
 
 const LASTFM = 'https://ws.audioscrobbler.com/2.0/';
 const DEEZER = 'https://api.deezer.com';
+const ITUNES = 'https://itunes.apple.com/search';
 const UA = 'SpotiFind/2.0 (+music discovery web app)';
 
 const HOUR = 3600 * 1000;
@@ -44,6 +46,7 @@ const TTL = {
   toptracks: 3 * DAY,
   dzArtist: 7 * DAY,
   dzTrack: 20 * 60 * 1000, // Deezer preview links are signed and expire
+  apple: 30 * DAY, // Apple Music track links don't change
 };
 
 // How many upstream calls one batch request makes at once.
@@ -89,7 +92,9 @@ export default {
         case '/deezer/artists':
           return ok(await batch(env, ctx, 'dza', cleanNames(q.getAll('a')), TTL.dzArtist, (n) => deezerArtist(n)), cors);
         case '/deezer/tracks':
-          return ok(await deezerTracks(env, ctx, q), cors, 600);
+          return ok(await trackPairs(env, ctx, q, 'dzt', TTL.dzTrack, deezerTrack), cors, 600);
+        case '/apple/tracks':
+          return ok(await trackPairs(env, ctx, q, 'apl', TTL.apple, appleTrack), cors);
         case '/img':
           return await imageProxy(q.get('url'), cors);
         default:
@@ -145,7 +150,8 @@ async function top(env, ctx, q) {
   return value;
 }
 
-async function deezerTracks(env, ctx, q) {
+/** Batch of artist + track pairs (at most 10), looked up with loadOne(artist, track). */
+async function trackPairs(env, ctx, q, prefix, ttl, loadOne) {
   const artists = q.getAll('artist');
   const tracks = q.getAll('track');
   if (!artists.length || artists.length !== tracks.length) throw new HttpError(400, 'Send matching artist and track lists.');
@@ -154,9 +160,9 @@ async function deezerTracks(env, ctx, q) {
   const cleanA = artists.map((a) => cleanNames([a])[0]);
   const cleanT = tracks.map((t) => cleanNames([t])[0]);
   const pairs = cleanA.map((a, i) => `${a}\u001f${cleanT[i]}`);
-  return batch(env, ctx, 'dzt', pairs, TTL.dzTrack, (pair) => {
+  return batch(env, ctx, prefix, pairs, ttl, (pair) => {
     const [a, t] = pair.split('\u001f');
-    return deezerTrack(a, t);
+    return loadOne(a, t);
   });
 }
 
@@ -303,6 +309,15 @@ async function deezerTrack(artist, track) {
     hit = shapeDeezerTrack(await deezer(`/search?limit=5&q=${encodeURIComponent(plain)}`), artist, track);
   }
   return hit;
+}
+
+async function appleTrack(artist, track) {
+  const qs = new URLSearchParams({ term: `${artist} ${track}`, entity: 'song', limit: '10', country: 'us' });
+  const res = await fetch(`${ITUNES}?${qs}`, { headers: { 'User-Agent': UA } });
+  // Apple rate-limits with 403/429. Throwing (not returning null) keeps that out
+  // of the cache, and the site falls back to an Apple Music search link.
+  if (!res.ok) throw new Error(`itunes ${res.status}`);
+  return shapeAppleTrack(await res.json(), artist, track);
 }
 
 // ---------- image proxy ----------
