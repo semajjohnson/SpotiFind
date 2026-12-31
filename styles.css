@@ -94,12 +94,30 @@ a {
   }
 }
 
+.brand-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
 .brand {
   font-family: var(--display);
   font-size: 1.25rem;
   letter-spacing: 0.02em;
-  margin: 0 0 14px;
+  margin: 0;
   color: var(--accent);
+}
+
+.ig {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--accent);
+  text-decoration: none;
+}
+.ig:hover {
+  text-decoration: underline;
 }
 
 .hero h1 {
