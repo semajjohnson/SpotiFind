@@ -1,7 +1,8 @@
 # SpotiFind
 
 See your top artists, albums and genres, make a shareable collage, and get a playlist of
-**up-and-coming artists** (small listener counts) picked from your taste.
+**up-and-coming artists** (small listener counts) picked from your taste, as well as some
+**personal picks from me** (songs from my own rotation). Every song links to Spotify and Apple Music.
 
 Live site: https://semajjohnson.github.io/SpotiFind/
 
@@ -14,6 +15,7 @@ Live site: https://semajjohnson.github.io/SpotiFind/
 | Up-and-coming playlist | Last.fm similar artists, filtered by Last.fm **listener counts**, then each artist's top track |
 | "Semaj's pick" songs | My own listening (`js/picks.js`, built from my Spotify data export), mixed into the playlist |
 | Artist photos, song previews, covers | Deezer's public API |
+| Song links | Spotify search links; Apple Music via Apple's iTunes Search API (the exact song when it's found, otherwise an Apple Music search, so the button is always there) |
 | Collage and chart images | Drawn in the browser on a canvas (1080×1080 and 1080×1350, Instagram sizes) |
 
 Playlist picks: take your top 10 artists → collect up to 100 similar artists each → drop anyone you
@@ -21,9 +23,12 @@ already listen to and "A & B" collaborations → score by how strongly (and how 
 point to them → keep artists under the chosen listener ceiling (Underground < 50K, Rising < 150K,
 Emerging < 400K; at least 1K so it isn't noise) → one top song per artist. If too few qualify, it
 looks up artists similar to the small ones it found (a second hop), and if that still isn't enough
-it widens one tier and says so.
+it widens one tier and says so. Finally, up to 5 of my own picks that match your taste are mixed in
+(next paragraph).
 
-Semaj's picks: up to 5 songs per playlist (2 in a 10-song one) come from my own rotation, marked
+Semaj's picks (added December 2026): until then every song came from Last.fm's similar artists,
+which could feel like a generic algorithm. Now the playlist also draws on what I actually listen
+to, so it feels like I'm putting you on. Up to 5 songs per playlist (2 in a 10-song one) come from my own rotation, marked
 "Semaj's pick". `js/picks.js` lists about 190 small artists I play a lot, each with my most-played
 song by them and the artists it sits "near": artists I play within a few songs of it (counted only
 after several plays together, so one shuffle doesn't make a link) plus its Last.fm similar artists.
@@ -81,7 +86,7 @@ legacy/          the original 2025 Python scripts (spotipy + matplotlib)
 - Per-visitor limit: 120 API calls/min (one full run is about 20 to 40). Images: 150/min.
 - Site-wide ceiling: 1,500 API calls/min per Cloudflare location, so a spike can't exhaust Last.fm.
 - D1 cache: profiles 1 hour, listener counts and top tracks 3 days, similar artists, genre tags
-  and photos 7 days, song preview links 20 minutes (Deezer's links expire).
+  and photos 7 days, Apple Music links 30 days, song preview links 20 minutes (Deezer's links expire).
   Repeat visitors and shared artists cost nothing upstream. A daily cron deletes expired rows.
 - CORS only allows `https://semajjohnson.github.io` (plus localhost for development).
 - Inputs are validated (username format, at most 10 names per call, 120 characters per name), and
@@ -163,4 +168,4 @@ node tests/run.mjs
 ## Credits
 
 Listening data from [Last.fm](https://www.last.fm). Photos and previews from [Deezer](https://www.deezer.com).
-Not affiliated with Spotify, Last.fm or Deezer.
+Apple Music links from Apple's iTunes Search API. Not affiliated with Spotify, Last.fm, Deezer or Apple.
