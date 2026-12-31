@@ -371,7 +371,7 @@ test('tier ceilings match the labels on the page (50K / 150K / 400K)', () => {
   assert.deepEqual([TIERS.underground.max, TIERS.rising.max, TIERS.emerging.max], [50000, 150000, 400000]);
 });
 
-// ---------- Semaj's picks ----------
+// ---------- Mahj's picks ----------
 
 const PICKS = [
   { name: 'Sebastian Roca', track: "I Think It's Rain", listeners: 70000, near: { 'puma blue': 1, 'frank ocean': 0.3 } },

@@ -1,4 +1,4 @@
-// Builds js/picks.js ("Semaj's picks") from my own Spotify data export.
+// Builds js/picks.js ("Mahj's picks") from my own Spotify data export.
 //
 //   node scripts/build-picks.mjs /path/to/my_spotify_data
 //
@@ -213,7 +213,7 @@ writeFileSync(join(ROOT, 'js', 'picks.js'), body);
 const kept = inRange.filter((s) => s.note && s.note.kept).map((s) => s.note).sort((a, b) => b.minutes - a.minutes);
 const line = (n) => `${n.name.padEnd(32)} ${String(n.listeners).padStart(7)} listeners  ${String(n.minutes).padStart(4)} min  liked ${n.liked}${n.followed ? '  followed' : ''}  ·  "${n.track}"`;
 const review = [
-  `Semaj's picks, built ${built}. ${picks.length} kept, ${flagged.length} flagged.`,
+  `Mahj's picks, built ${built}. ${picks.length} kept, ${flagged.length} flagged.`,
   'To drop a pick, add its name to scripts/picks-exclude.txt. To keep a flagged one, add it to scripts/picks-keep.txt. Then run the script again.',
   '',
   'FLAGGED (Last.fm may mean a different artist with this name; left out):',

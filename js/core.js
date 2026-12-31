@@ -554,7 +554,7 @@ export function trackListText(playlist, title) {
   return (title ? `${title}\n\n` : '') + lines.join('\n');
 }
 
-// ---------- Semaj's picks ----------
+// ---------- Mahj's picks ----------
 // js/picks.js lists small artists I play a lot, each with my most-played song
 // and the artists it sits "near" (0 to 1) in my listening and on Last.fm.
 

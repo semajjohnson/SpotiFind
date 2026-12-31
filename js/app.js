@@ -613,7 +613,7 @@ function renderPlaylist(list) {
           el('span', { className: 'track-name' }, p.track),
           el('span', { className: 'track-artist' }, p.artist, el('span', { className: 'muted' }, ` · ${fmtCount(p.listeners)} listeners`)),
           p.semaj || because
-            ? el('span', { className: 'muted small' }, p.semaj ? el('span', { className: 'badge-semaj' }, 'Semaj’s pick') : null, because)
+            ? el('span', { className: 'muted small' }, p.semaj ? el('span', { className: 'badge-semaj' }, 'Mahj’s pick') : null, because)
             : null
         ),
         el(
