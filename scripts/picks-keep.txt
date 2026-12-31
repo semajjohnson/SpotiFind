@@ -1,1 +1,2 @@
 # Flagged artists to use anyway (Last.fm has the right one), one per line.
+Elsa y Elmar # Last.fm has the right one

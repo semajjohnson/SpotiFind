@@ -428,3 +428,15 @@ test('picks.js is well formed and holds no private fields', () => {
     for (const v of Object.values(p.near)) assert.ok(v > 0 && v <= 1, `near in range for ${p.name}`);
   }
 });
+
+test('scoreCandidates counts a seed once when Last.fm lists an artist twice', () => {
+  const out = scoreCandidates(["D'Angelo"], {
+    "D'Angelo": [
+      { name: "D'Angelo and The Vanguard", match: 0.9 },
+      { name: 'D\u2019Angelo and The Vanguard', match: 0.4 },
+    ],
+  });
+  assert.equal(out.length, 1);
+  assert.deepEqual(out[0].because, ["D'Angelo"]);
+  assert.equal(out[0].score, 0.9);
+});

@@ -144,6 +144,16 @@ export function scoreCandidates(seeds, similarBySeed, known = []) {
         byKey.set(key, c);
       }
       const contrib = (Number(sim.match) || 0) * weight;
+      // Last.fm can list one artist twice under a seed (e.g. straight and curly
+      // apostrophes): count that seed once, at its stronger match.
+      const prev = c.links.find((l) => l.seed === seed);
+      if (prev) {
+        if (contrib > prev.contrib) {
+          c.score += contrib - prev.contrib;
+          prev.contrib = contrib;
+        }
+        continue;
+      }
       c.score += contrib;
       c.links.push({ seed, contrib });
     }
