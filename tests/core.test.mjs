@@ -19,8 +19,12 @@ import {
   baseTitle,
   isCollab,
   scoreSecondHop,
+  matchPicks,
+  mixInPicks,
+  picksCap,
   TIERS,
 } from '../js/core.js';
+import { SEMAJ_PICKS } from '../js/picks.js';
 
 test('normName folds case, accents, "The" and spacing', () => {
   assert.equal(normName('  The  Strokes '), 'strokes');
@@ -365,4 +369,62 @@ test('scoreSecondHop keeps the original seed, skips checked names, merges overla
 
 test('tier ceilings match the labels on the page (50K / 150K / 400K)', () => {
   assert.deepEqual([TIERS.underground.max, TIERS.rising.max, TIERS.emerging.max], [50000, 150000, 400000]);
+});
+
+// ---------- Semaj's picks ----------
+
+const PICKS = [
+  { name: 'Sebastian Roca', track: "I Think It's Rain", listeners: 70000, near: { 'puma blue': 1, 'frank ocean': 0.3 } },
+  { name: 'Lud Foe', track: 'In and Out', listeners: 110000, near: { 'g herbo': 1, 'chief keef': 0.8 } },
+  { name: 'Masayoshi Takanaka', aka: '高中正義', track: "BREEZIN'", listeners: 28000, near: { 'tatsuro yamashita': 0.9 } },
+];
+
+test('picksCap: at most 5, fewer in short playlists', () => {
+  assert.deepEqual([10, 20, 30].map(picksCap), [2, 5, 5]);
+});
+
+test('matchPicks needs a real match and says why', () => {
+  const m = matchPicks(PICKS, ['Puma Blue', 'King Krule'], []);
+  assert.deepEqual(m.map((x) => x.name), ['Sebastian Roca']);
+  assert.deepEqual(m[0].because, ['Puma Blue']);
+  assert.equal(m[0].track, "I Think It's Rain");
+  // One weak link (0.3) is not enough.
+  assert.equal(matchPicks(PICKS, ['Frank Ocean'], []).length, 0);
+  // Nothing near metal.
+  assert.equal(matchPicks(PICKS, ['Metallica', 'Slayer'], []).length, 0);
+});
+
+test('matchPicks: weaker seeds count less; Last.fm agreeing lifts a pick', () => {
+  const first = matchPicks(PICKS, ['G Herbo', 'X', 'Y', 'Z'], [])[0].score;
+  const last = matchPicks(PICKS, ['X', 'Y', 'Z', 'G Herbo'], [])[0].score;
+  assert.ok(first > last, `${first} > ${last}`);
+  const lifted = matchPicks(PICKS, ['Frank Ocean'], [], [{ name: 'Sebastian Roca', score: 0.8, because: ['Frank Ocean'] }]);
+  assert.deepEqual(lifted.map((x) => x.name), ['Sebastian Roca']);
+});
+
+test('matchPicks skips artists the listener already plays, by either name', () => {
+  assert.equal(matchPicks(PICKS, ['Puma Blue'], ['sebastian roca']).length, 0);
+  assert.equal(matchPicks(PICKS, ['Tatsuro Yamashita'], ['高中正義']).length, 0);
+  assert.equal(matchPicks(PICKS, ['Tatsuro Yamashita'], [])[0].aka, '高中正義');
+});
+
+test('mixInPicks spreads picks evenly and keeps the length', () => {
+  const base = Array.from({ length: 20 }, (_, i) => ({ artist: `a${i}` }));
+  const mine = Array.from({ length: 5 }, (_, i) => ({ artist: `m${i}`, semaj: true }));
+  const out = mixInPicks(base, mine, 20);
+  assert.equal(out.length, 20);
+  assert.deepEqual(out.map((p, i) => (p.semaj ? i : -1)).filter((i) => i >= 0), [2, 6, 10, 14, 18]);
+  assert.deepEqual(mixInPicks(base.slice(0, 3), [], 20).length, 3);
+  // Short Last.fm list: picks still land inside it.
+  assert.equal(mixInPicks(base.slice(0, 2), mine.slice(0, 2), 10).length, 4);
+});
+
+test('picks.js is well formed and holds no private fields', () => {
+  assert.ok(SEMAJ_PICKS.length > 50, 'has picks');
+  const allowed = new Set(['name', 'aka', 'track', 'listeners', 'near']);
+  for (const p of SEMAJ_PICKS) {
+    for (const k of Object.keys(p)) assert.ok(allowed.has(k), `unexpected field ${k} on ${p.name}`);
+    assert.ok(p.name && p.track && p.listeners > 0, `complete: ${p.name}`);
+    for (const v of Object.values(p.near)) assert.ok(v > 0 && v <= 1, `near in range for ${p.name}`);
+  }
 });

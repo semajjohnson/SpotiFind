@@ -543,3 +543,57 @@ export function trackListText(playlist, title) {
   const lines = playlist.map((p, i) => `${i + 1}. ${p.track} by ${p.artist}`);
   return (title ? `${title}\n\n` : '') + lines.join('\n');
 }
+
+// ---------- Semaj's picks ----------
+// js/picks.js lists small artists I play a lot, each with my most-played song
+// and the artists it sits "near" (0 to 1) in my listening and on Last.fm.
+
+/** Up to 5 picks per playlist, fewer in short ones (2 in 10 songs). */
+export function picksCap(length) {
+  return Math.max(0, Math.min(5, Math.floor(length / 4)));
+}
+
+/**
+ * My picks that fit this listener, best first. A pick scores by how near it is
+ * to their artists (their most played count more), with a lift when Last.fm
+ * also suggested it. Picks they already listen to are skipped, and a pick
+ * needs a real match (minScore) to count.
+ * candidates: scoreCandidates() output, [{ name, score, because }]
+ */
+export function matchPicks(picks, seeds, known = [], candidates = [], { minScore = 0.5 } = {}) {
+  const skip = new Set([...known, ...seeds].map(normName));
+  const fromLastfm = new Map((candidates || []).map((c) => [normName(c.name), c]));
+  const out = [];
+  for (const p of picks || []) {
+    const keys = [p && p.name, p && p.aka].map(normName).filter(Boolean);
+    if (!keys.length || keys.some((k) => skip.has(k)) || !p.track) continue;
+    let score = 0;
+    const links = [];
+    seeds.forEach((seed, i) => {
+      const near = p.near && p.near[normName(seed)];
+      if (!near) return;
+      const contrib = near * (1 - i / (seeds.length * 2));
+      score += contrib;
+      links.push({ seed, contrib });
+    });
+    const lf = keys.map((k) => fromLastfm.get(k)).find(Boolean);
+    if (lf) score += Math.min(Number(lf.score) || 0, 1) * 0.5;
+    if (score < minScore) continue;
+    links.sort((a, b) => b.contrib - a.contrib);
+    const because = links.length ? links.slice(0, 2).map((l) => l.seed) : (lf && lf.because) || [];
+    out.push({ name: p.name, aka: p.aka || '', track: p.track, listeners: Number(p.listeners) || 0, score: round3(score), because });
+  }
+  return out.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+}
+
+/**
+ * Mix my picks into the playlist, evenly spaced, keeping it at `length` songs.
+ * extra: playlist entries for the picks, best first.
+ */
+export function mixInPicks(playlist, extra, length) {
+  const k = Math.min(extra.length, length);
+  const out = playlist.slice(0, Math.max(0, length - k));
+  const total = out.length + k;
+  for (let i = 0; i < k; i++) out.splice(Math.min(out.length, Math.floor(((i + 0.5) * total) / k)), 0, extra[i]);
+  return out;
+}

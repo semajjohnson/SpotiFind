@@ -20,6 +20,11 @@ import {
   spotifySearchUrl,
   appleMusicSearchUrl,
   trackListText,
+  matchPicks,
+  mixInPicks,
+  picksCap,
+  normName,
+  MIN_LISTENERS,
 } from './core.js';
 import { api, trackKey } from './api.js';
 import { drawCollage, drawGenreChart, shareOrDownload } from './canvas.js';
@@ -515,12 +520,16 @@ async function discover(profile, opts, current) {
     }
   }
   if (!current()) return;
-  if (!pick.picks.length) throw new Error('No small artists matched your taste this time. Try Rising or Emerging.');
+  const mine = await myPicks(seeds, [...known, ...seeds], candidates, info, pick.tierUsed, picksCap(opts.length));
+  if (!current()) return;
+  if (!pick.picks.length && !mine.length) throw new Error('No small artists matched your taste this time. Try Rising or Emerging.');
 
   say('Picking a song from each artist…');
-  const tracks = await api.topTracks(pick.picks.map((p) => p.name));
+  const mineKeys = new Set(mine.flatMap((m) => [m.artist, m.aka]).filter(Boolean).map(normName));
+  const others = pick.picks.filter((p) => !mineKeys.has(normName(p.name)));
+  const tracks = others.length ? await api.topTracks(others.map((p) => p.name)) : {};
   if (!current()) return;
-  const playlist = buildPlaylist(pick.picks, tracks, opts.length);
+  const playlist = mixInPicks(buildPlaylist(others, tracks, opts.length - mine.length), mine, opts.length);
   if (!playlist.length) throw new Error("Couldn't find songs for these artists. Try again in a minute.");
 
   state.playlist = playlist;
@@ -528,7 +537,8 @@ async function discover(profile, opts, current) {
   const tier = TIERS[pick.tierUsed];
   $('discover-sub').textContent =
     `${playlist.length} songs from artists with ${tier.label.toLowerCase()} audiences (under ${fmtCount(tier.max)} Last.fm listeners).` +
-    (pick.widened ? ` Not many smaller artists matched, so this includes some ${tier.label} ones.` : '');
+    (pick.widened ? ` Not many smaller artists matched, so this includes some ${tier.label} ones.` : '') +
+    (mine.length ? ` ${mine.length === 1 ? 'One is a song' : `${mine.length} are songs`} I play a lot myself.` : '');
   renderPlaylist(playlist);
   $('discover-actions').hidden = false;
   $('save-spotify').hidden = !spotify.isConnected();
@@ -545,6 +555,34 @@ async function discover(profile, opts, current) {
   }
   renderPlaylist(playlist);
   say(dz.status === 'fulfilled' ? '' : 'Previews are unavailable right now, but the playlist is ready.');
+}
+
+/**
+ * My own picks that fit this listener, as playlist entries: up to `cap`, inside
+ * the playlist's tier, spread across their artists. Never fails the playlist.
+ */
+async function myPicks(seeds, known, candidates, info, tierKey, cap) {
+  if (!cap) return [];
+  try {
+    const { SEMAJ_PICKS } = await import('./picks.js');
+    const matched = matchPicks(SEMAJ_PICKS, seeds, known, candidates).slice(0, cap * 3);
+    if (!matched.length) return [];
+    // Fresh listener counts (usually cached); the snapshot in picks.js is the fallback.
+    const fresh = await api.info(matched.map((m) => m.name)).catch(() => ({}));
+    const max = TIERS[tierKey].max;
+    const inTier = matched
+      .map((m) => {
+        const i = fresh[m.name];
+        return { ...m, url: (i && i.url) || '', listeners: (i && Number(i.listeners)) || m.listeners };
+      })
+      .filter((m) => m.listeners >= MIN_LISTENERS && m.listeners <= max);
+    return interleaveBySeed(inTier)
+      .slice(0, cap)
+      .map((m) => ({ artist: m.name, aka: m.aka, artistUrl: m.url, track: m.track, trackUrl: '', listeners: m.listeners, because: m.because, semaj: true }));
+  } catch (e) {
+    console.warn('picks unavailable', e);
+    return [];
+  }
 }
 
 function renderPlaylist(list) {
@@ -574,7 +612,9 @@ function renderPlaylist(list) {
           { className: 'track-text' },
           el('span', { className: 'track-name' }, p.track),
           el('span', { className: 'track-artist' }, p.artist, el('span', { className: 'muted' }, ` · ${fmtCount(p.listeners)} listeners`)),
-          because ? el('span', { className: 'muted small' }, because) : null
+          p.semaj || because
+            ? el('span', { className: 'muted small' }, p.semaj ? el('span', { className: 'badge-semaj' }, 'Semaj’s pick') : null, because)
+            : null
         ),
         el(
           'span',

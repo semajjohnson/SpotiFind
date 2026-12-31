@@ -16,3 +16,12 @@ node_modules/
 
 # OS
 .DS_Store
+
+# Spotify data export (private: email, address, searches). Only js/picks.js is published.
+my_spotify_data/
+*StreamingHistory*.json
+*YourLibrary.json
+*UserAddress.json
+*UserAttributes.json
+*SearchQueries.json
+scripts/picks-review.txt

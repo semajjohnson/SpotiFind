@@ -1,0 +1,1 @@
+# Flagged artists to use anyway (Last.fm has the right one), one per line.
