@@ -60,7 +60,7 @@ Spotify's 2026 rules put hobby apps on the **Personal tier**: the owner plus **5
 hand in the dashboard, owner needs Premium, and artist `popularity`/`followers` are no longer
 returned. The Business tier needs a registered business. So:
 
-- **Everyone** uses a Last.fm username (Last.fm can record Spotify plays) or types a few artists.
+- **Everyone** types a few artists (the default) or uses a Last.fm username (Last.fm can record Spotify plays).
 - **Up to 5 invited friends** can also connect Spotify to use their Spotify top artists and save the
   playlist straight to their account. This is hidden until `SPOTIFY_CLIENT_ID` is set in `js/spotify.js`.
 

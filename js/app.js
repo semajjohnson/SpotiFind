@@ -55,7 +55,7 @@ const safeUrl = (u) => (/^https:\/\//.test(String(u || '')) ? u : null);
 const appleUrl = (a) => (a && /^https:\/\/music\.apple\.com\//.test(String(a.url || '')) ? a.url : null);
 
 const state = {
-  source: 'lastfm',
+  source: 'artists',
   run: 0,
   profile: null,
   playlist: [],
@@ -70,7 +70,7 @@ function fillSelect(select, options, value) {
 }
 
 function setSource(source, focus = false) {
-  if (source === 'spotify' && !spotify.spotifyEnabled()) source = 'lastfm';
+  if (source === 'spotify' && !spotify.spotifyEnabled()) source = 'artists';
   state.source = source;
   for (const tab of document.querySelectorAll('[role="tab"]')) {
     const on = tab.dataset.source === source;
